@@ -24,7 +24,7 @@ export interface BootstrapConstants {
   board_types: string[];
   board_sides: string[];
   other_options: string[];
-  other_no_class: Record<string, string>;
+  other_no_class: string[];
   defect_labels: Record<string, string>;
   sheet_dot_palette: Record<string, string>;
   program_stages: Record<string, ProgramStageMeta>;

@@ -21,11 +21,10 @@ export interface TopologyData {
 }
 
 export interface GuardState {
-  can_disable?: boolean;
-  can_delete?: boolean;
-  disable_reason?: string;
-  delete_reason?: string;
-  [key: string]: unknown;
+  deactivate?: string | null;
+  activate?: string | null;
+  delete?: string | null;
+  move?: string | null;
 }
 
 export interface TopologyManagerSheet {

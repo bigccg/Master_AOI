@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { FileDown, History, Plus, Settings2 } from 'lucide-react';
 import { useBootstrap } from '@/context/BootstrapContext';
 import { usePageHeaderActions } from '@/context/HeaderActionsContext';
@@ -9,6 +9,10 @@ import BoardFilterBar from '../components/BoardFilterBar';
 import BoardDataGrid from '../components/BoardDataGrid';
 import DefectMatrixSection from '../components/DefectMatrixSection';
 import RackMapSection from '../components/RackMapSection';
+import BoardFormModal from '../components/BoardFormModal';
+import ExportStationModal from '../components/ExportStationModal';
+import TopologyManagerModal from '../components/TopologyManagerModal';
+import BackupManagerModal from '../components/BackupManagerModal';
 import { useMasterBoardState } from '../hooks/useMasterBoardState';
 
 const MasterBoardPage: React.FC = () => {
@@ -17,18 +21,24 @@ const MasterBoardPage: React.FC = () => {
     topology,
     isAdmin,
     insertBlockedReason,
+    refreshBootstrap,
   } = useBootstrap();
 
   const [boardModalState, setBoardModalState] = useState<{
     open: boolean;
+    mode: 'add' | 'edit';
     editId?: number;
-    preselectedShelfNo?: number;
-  }>({ open: false });
-  const [exportOpen, setExportOpen] = useState(false);
+    initialShelf?: string;
+  }>({ open: false, mode: 'add' });
+  const [exportState, setExportState] = useState<{
+    open: boolean;
+    scope: 'boards' | 'matrix';
+  }>({ open: false, scope: 'boards' });
   const [topologyOpen, setTopologyOpen] = useState(false);
   const [backupOpen, setBackupOpen] = useState(false);
 
-  const anyModalOpen = boardModalState.open || exportOpen || topologyOpen || backupOpen;
+  const anyModalOpen =
+    boardModalState.open || exportState.open || topologyOpen || backupOpen;
 
   const {
     filters,
@@ -43,7 +53,15 @@ const MasterBoardPage: React.FC = () => {
     syncStatus,
     syncNow,
     reloadAll,
+    editParamId,
   } = useMasterBoardState(anyModalOpen);
+
+  useEffect(() => {
+    if (editParamId) {
+      setBoardModalState({ open: true, mode: 'edit', editId: editParamId });
+      updateParams({ edit: null });
+    }
+  }, [editParamId, updateParams]);
 
   const allZones = isAllZones(filters.zone);
   const blockedReason = insertBlockedReason(filters.zone, filters.sheet);
@@ -55,7 +73,7 @@ const MasterBoardPage: React.FC = () => {
           <button
             type="button"
             disabled={Boolean(blockedReason)}
-            onClick={() => setBoardModalState({ open: true })}
+            onClick={() => setBoardModalState({ open: true, mode: 'add' })}
             className="btn btn-primary btn-sm gap-1"
           >
             <Plus size={15} />
@@ -65,7 +83,12 @@ const MasterBoardPage: React.FC = () => {
 
         <button
           type="button"
-          onClick={() => setExportOpen(true)}
+          onClick={() =>
+            setExportState({
+              open: true,
+              scope: filters.sheet === 'ALL' ? 'matrix' : 'boards',
+            })
+          }
           className="btn btn-outline btn-sm gap-1"
           title="Export Station (.xlsx / .csv)"
         >
@@ -97,7 +120,7 @@ const MasterBoardPage: React.FC = () => {
         ) : null}
       </div>
     ),
-    [blockedReason, isAdmin],
+    [blockedReason, isAdmin, filters.sheet],
   );
 
   const syncBanner = useMemo(
@@ -168,7 +191,7 @@ const MasterBoardPage: React.FC = () => {
         onPageChange={(page) => updateParams({ page })}
         onPageSizeChange={(pageSize) => updateParams({ pageSize, page: 1 })}
         onSortChange={(sort, dir) => updateParams({ sort, dir }, true)}
-        onEditBoard={(id) => setBoardModalState({ open: true, editId: id })}
+        onEditBoard={(id) => setBoardModalState({ open: true, mode: 'edit', editId: id })}
         onSwitchDefaultZone={() =>
           updateParams({ zone: topology.defaultZone, sheet: 'ALL' }, true)
         }
@@ -190,20 +213,55 @@ const MasterBoardPage: React.FC = () => {
           topology={topology}
           loading={matrixLoading}
           error={matrixError}
-          onEditBoard={(id) => setBoardModalState({ open: true, editId: id })}
+          onEditBoard={(id) => setBoardModalState({ open: true, mode: 'edit', editId: id })}
           onRetry={() => void reloadAll()}
         />
       ) : sheetData && sheetData.has_sheets ? (
         <RackMapSection
           sheetData={sheetData}
           rackPerPage={bootstrapData?.rack_per_page ?? 6}
-          onSelectEmptyShelf={(_shelf, shelfNo) =>
-            setBoardModalState({ open: true, preselectedShelfNo: shelfNo })
+          onSelectEmptyShelf={(shelf) =>
+            setBoardModalState({ open: true, mode: 'add', initialShelf: shelf })
           }
-          onEditBoard={(id) => setBoardModalState({ open: true, editId: id })}
+          onEditBoard={(id) => setBoardModalState({ open: true, mode: 'edit', editId: id })}
           onMagazineAdded={reloadAll}
         />
       ) : null}
+
+      <BoardFormModal
+        open={boardModalState.open}
+        mode={boardModalState.mode}
+        editId={boardModalState.editId}
+        initialShelf={boardModalState.initialShelf}
+        zone={filters.zone}
+        sheet={filters.sheet}
+        sheetData={sheetData}
+        onClose={() => setBoardModalState({ open: false, mode: 'add' })}
+        onSaved={reloadAll}
+        onDeleted={reloadAll}
+      />
+
+      <ExportStationModal
+        open={exportState.open}
+        initialScope={exportState.scope}
+        currentFilters={filters}
+        onClose={() => setExportState({ open: false, scope: 'boards' })}
+      />
+
+      <TopologyManagerModal
+        open={topologyOpen}
+        onClose={() => setTopologyOpen(false)}
+        onTopologyChanged={reloadAll}
+      />
+
+      <BackupManagerModal
+        open={backupOpen}
+        onClose={() => setBackupOpen(false)}
+        onRestored={async () => {
+          await refreshBootstrap();
+          await reloadAll();
+        }}
+      />
     </section>
   );
 };

@@ -50,7 +50,7 @@ export interface SaveBoardPayload {
   zone: string;
   sheet: string;
   code: string;
-  shelf_no: number;
+  shelf: string;
   product: string;
   side: string;
   board_type: string;

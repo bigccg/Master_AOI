@@ -21,3 +21,13 @@ export function applyTopologyAction(
     ...fields,
   });
 }
+
+export function reorderSheets(
+  zoneKey: string,
+  order: string[],
+): Promise<TopologyApiResponse> {
+  return applyTopologyAction('sheet_reorder', {
+    zone_key: zoneKey,
+    order,
+  });
+}

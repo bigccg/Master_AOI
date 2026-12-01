@@ -11,10 +11,12 @@ export interface ExportFilterParams {
   q?: string;
   board_type?: string;
   status?: string;
+  status_mode?: string;
   other?: string;
+  other_mode?: string;
   shelf?: string;
   period?: string;
-  years?: string;
+  year?: string;
   months?: string;
   format?: 'xlsx' | 'csv';
   include_tables?: 'both' | 'boards' | 'matrix';
@@ -41,12 +43,14 @@ export function buildExportDownloadUrl(params: ExportFilterParams): string {
   if (params.sizes) qs.set('sizes', params.sizes);
   if (params.q) qs.set('q', params.q);
   if (params.board_type && params.board_type !== 'ALL') qs.set('board_type', params.board_type);
-  if (params.status && params.status !== 'ALL') qs.set('status', params.status);
-  if (params.other && params.other !== 'ALL') qs.set('other', params.other);
+  if (params.status_mode) qs.set('status_mode', params.status_mode);
+  else if (params.status && params.status !== 'ALL') qs.set('status', params.status);
+  if (params.other_mode) qs.set('other_mode', params.other_mode);
+  else if (params.other && params.other !== 'ALL') qs.set('other', params.other);
   if (params.shelf && params.shelf !== 'ALL') qs.set('shelf', params.shelf);
-  if (params.years) qs.set('years', params.years);
+  if (params.year) qs.set('year', params.year);
   if (params.months) qs.set('months', params.months);
-  if (!params.years && !params.months && params.period && params.period !== 'ALL') {
+  if (!params.year && !params.months && params.period && params.period !== 'ALL') {
     qs.set('period', params.period);
   }
   if (params.sort) qs.set('sort', params.sort);

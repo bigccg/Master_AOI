@@ -36,7 +36,7 @@ const BoardFilterBar: React.FC<BoardFilterBarProps> = ({
     return () => window.clearTimeout(t);
   }, [searchDraft, filters.q, onPatchFilters]);
 
-  const boardTypes = data?.constants?.board_types ?? ['P-Board', 'D-Board', 'B-Board', 'C-Board'];
+  const boardTypes = data?.constants?.board_types ?? ['ES3261A', 'Aluminum', 'L67068'];
   const otherOptions = data?.constants?.other_options ?? ['Bare', 'Bad Mark'];
   const magOptions = sheetData?.mag_options ?? [];
 
