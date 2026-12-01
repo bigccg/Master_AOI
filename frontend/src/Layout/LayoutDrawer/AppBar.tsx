@@ -19,11 +19,13 @@ const AppBar = () => {
 
   return (
     <header className="relative flex items-center gap-2 bg-base-200 px-3 sm:px-4 border-b border-base-300 h-14 shrink-0">
-      <div className="flex items-center gap-2 min-w-0">
-        <h1 className="font-bold text-base sm:text-lg text-base-content/90 truncate">
-          <LogoText text={title} />
-        </h1>
-      </div>
+      {/* Title: ชิดซ้ายบนจอเล็ก, กึ่งกลางแบบ template บนจอ xl ขึ้นไป (พื้นที่พอไม่ชนปุ่มด้านขวา) */}
+      <h1
+        className="min-w-0 truncate font-bold text-base sm:text-lg xl:text-xl text-base-content/90 drop-shadow-sm
+          xl:absolute xl:left-1/2 xl:top-1/2 xl:-translate-x-1/2 xl:-translate-y-1/2 xl:max-w-[40%] xl:text-center xl:pointer-events-none"
+      >
+        <LogoText text={title} />
+      </h1>
 
       <div className="ml-auto flex items-center gap-2 min-w-0">
         {actions ? <div className="flex items-center gap-1.5">{actions}</div> : null}

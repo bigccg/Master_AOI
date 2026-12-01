@@ -36,6 +36,7 @@ const MuiThemeBridge: React.FC<{ children: React.ReactNode }> = ({ children }) =
     const base100 = colors['base-100'] || '#ffffff';
     const dark = isDarkHex(base100);
     return createTheme({
+      breakpoints: { values: { xs: 375, sm: 534, md: 640, lg: 1072, xl: 1520 } },
       palette: {
         mode: dark ? 'dark' : 'light',
         primary: { main: colors.primary || '#16a34a' },
@@ -108,7 +109,7 @@ const LayoutDrawerContent: React.FC<{ children?: React.ReactNode }> = ({ childre
         }`}
       >
         <AppBar />
-        <main className="flex-1 overflow-auto p-3 sm:p-4 md:p-6 bg-base-200/40">
+        <main className="flex-1 overflow-auto p-4 bg-base-200/30">
           {children}
         </main>
       </div>
