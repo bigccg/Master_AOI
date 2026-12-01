@@ -1,0 +1,255 @@
+.dw-root {
+  --dw-dur: 460ms;
+  --dw-dur-lbl: 340ms;
+  --dw-ease: cubic-bezier(0.16, 1, 0.3, 1);
+  --dw-ease-lbl: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --dw-rail: 5rem;
+  --dw-full: 17rem;
+}
+
+.dw-slot {
+  position: absolute;
+  z-index: 30;
+  inset: 0 auto 0 0;
+  width: var(--dw-full);
+}
+.dw-collapsed .dw-slot {
+  width: var(--dw-rail);
+}
+
+.dw-aside {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: var(--dw-full);
+  display: flex;
+  flex-direction: column;
+  clip-path: inset(0 0 0 0);
+  transition: clip-path var(--dw-dur) var(--dw-ease);
+  contain: layout paint;
+}
+.dw-collapsed .dw-aside {
+  clip-path: inset(0 calc(var(--dw-full) - var(--dw-rail)) 0 0);
+}
+
+.dw-edge {
+  position: absolute;
+  z-index: 31;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 1.75rem;
+  pointer-events: none;
+  background: linear-gradient(90deg, rgb(15 23 42 / 0.14), rgb(15 23 42 / 0));
+  transform: translateX(var(--dw-full));
+  transition: transform var(--dw-dur) var(--dw-ease), opacity var(--dw-dur) var(--dw-ease);
+}
+.dw-edge::before {
+  content: "";
+  position: absolute;
+  left: -1px;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: var(--color-base-300);
+}
+.dw-collapsed .dw-edge {
+  transform: translateX(var(--dw-rail));
+  opacity: 0.35;
+}
+
+.dw-lbl {
+  transition:
+    opacity var(--dw-dur-lbl) var(--dw-ease-lbl),
+    transform var(--dw-dur-lbl) var(--dw-ease-lbl),
+    filter var(--dw-dur-lbl) var(--dw-ease-lbl);
+  transition-delay: calc(var(--i, 0) * 25ms + 80ms);
+}
+.dw-collapsed .dw-lbl {
+  opacity: 0;
+  transform: translateX(12px);
+  filter: blur(4px);
+  pointer-events: none;
+  transition-duration: 220ms;
+  transition-delay: calc(var(--i, 0) * 8ms);
+}
+
+.dw-rail-lbl {
+  opacity: 0;
+  transition: opacity 220ms var(--dw-ease-lbl);
+}
+.dw-collapsed .dw-rail-lbl {
+  opacity: 1;
+  transition-delay: 200ms;
+}
+
+.dw-logo {
+  transform-origin: left center;
+  transition:
+    transform var(--dw-dur-lbl) var(--dw-ease-lbl),
+    opacity var(--dw-dur-lbl) var(--dw-ease-lbl);
+  transition-delay: 40ms;
+}
+.dw-collapsed .dw-logo {
+  transform: scale(0.4);
+  opacity: 0;
+  transition-delay: 0s;
+  pointer-events: none;
+}
+
+.dw-ham {
+  position: absolute;
+  left: 0;
+  top: 0.5rem;
+  width: 2.5rem;
+  height: 2.5rem;
+  border-radius: 9999px;
+  display: grid;
+  place-items: center;
+  transform: translateX(13.75rem);
+  transition:
+    transform var(--dw-dur) var(--dw-ease),
+    background-color 0.15s;
+}
+.dw-collapsed .dw-ham {
+  transform: translateX(1.25rem);
+}
+.dw-ham:hover {
+  background-color: var(--color-base-300);
+}
+.dw-ham:active {
+  background-color: color-mix(in oklab, var(--color-base-300) 70%, transparent);
+}
+.dw-ham-box {
+  position: relative;
+  display: block;
+  width: 1.25rem;
+  height: 14px;
+}
+.dw-ham-line {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 2px;
+  border-radius: 2px;
+  background: currentColor;
+  transition:
+    transform var(--dw-dur-lbl) var(--dw-ease-lbl),
+    opacity var(--dw-dur-lbl) var(--dw-ease-lbl);
+}
+.dw-ham-line:nth-child(1) {
+  top: 0;
+  transform: translateY(6px) rotate(45deg);
+}
+.dw-ham-line:nth-child(2) {
+  top: 6px;
+  transform: scaleX(0);
+  opacity: 0;
+}
+.dw-ham-line:nth-child(3) {
+  top: 12px;
+  transform: translateY(-6px) rotate(-45deg);
+}
+.dw-collapsed .dw-ham-line {
+  transform: none;
+  opacity: 1;
+}
+
+.dw-row {
+  position: relative;
+  transition: background-color 0.2s;
+}
+.dw-root:not(.dw-collapsed) .dw-row:hover {
+  background-color: color-mix(in oklab, var(--color-base-300) 60%, transparent);
+}
+.dw-root:not(.dw-collapsed) .dw-row.dw-row-open {
+  background-color: color-mix(in oklab, var(--color-base-300) 60%, transparent);
+}
+.dw-chip {
+  transition:
+    background-color 0.15s,
+    transform 0.2s;
+}
+.dw-collapsed .dw-row:hover .dw-chip {
+  background-color: var(--color-base-300);
+}
+.dw-row:active .dw-chip {
+  transform: scale(0.94);
+}
+.dw-chev {
+  transition: transform var(--dw-dur-lbl) var(--dw-ease-lbl);
+}
+.dw-row-open .dw-chev {
+  transform: rotate(180deg);
+}
+
+.dw-sub {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows var(--dw-dur) var(--dw-ease);
+}
+.dw-sub-inner {
+  overflow: hidden;
+  min-height: 0;
+}
+.dw-root:not(.dw-collapsed) .dw-sub.dw-open {
+  grid-template-rows: 1fr;
+}
+.dw-sub a {
+  visibility: hidden;
+  transition: visibility 0s linear var(--dw-dur);
+}
+.dw-root:not(.dw-collapsed) .dw-sub.dw-open a {
+  visibility: visible;
+  transition-delay: 0s;
+}
+
+.dw-pill {
+  position: absolute;
+  left: 0;
+  top: 0;
+  border-radius: 0.5rem;
+  pointer-events: none;
+  background: color-mix(in oklab, var(--color-primary) 14%, transparent);
+  opacity: 0;
+  transition:
+    transform var(--dw-dur) var(--dw-ease),
+    clip-path var(--dw-dur) var(--dw-ease),
+    opacity 0.2s;
+}
+.dw-pill.dw-pill-on {
+  opacity: 1;
+}
+
+[data-dw-anim] .dw-aside,
+[data-dw-anim] .dw-edge,
+[data-dw-anim] .dw-ham,
+[data-dw-anim] .dw-pill {
+  will-change: transform, clip-path, opacity;
+}
+
+.dw-noanim,
+.dw-noanim * {
+  transition: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dw-root *,
+  .dw-root *::before,
+  .dw-root *::after {
+    transition-property: opacity !important;
+    transition-duration: 150ms !important;
+    transition-delay: 0s !important;
+  }
+  .dw-collapsed .dw-lbl {
+    transform: none;
+    filter: none;
+  }
+}
+
+@media print {
+  .dw-slot,
+  .dw-aside,
+  .dw-edge {
+    display: none !important;
+  }
+}

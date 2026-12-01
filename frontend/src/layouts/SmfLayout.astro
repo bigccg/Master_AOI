@@ -1,0 +1,113 @@
+---
+import SmfApp from '../components/SmfApp';
+import '../index.css';
+import '../Layout/LayoutDrawer/Drawer.css';
+import '../components/PageTransition.css';
+import '../utility/Sweet_alert/Swal_custom.css';
+
+interface Props {
+  title?: string;
+}
+
+const { title = 'Master AOI — SMF Standard Edition' } = Astro.props;
+---
+
+<!DOCTYPE html>
+<html lang="th" data-theme="calm-day">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>{title}</title>
+
+    <link rel="icon" type="image/png" sizes="32x32" href="./assets/icons/favicon-32x32.png" />
+    <link rel="icon" type="image/png" sizes="16x16" href="./assets/icons/favicon-16x16.png" />
+    <link rel="apple-touch-icon" sizes="180x180" href="./assets/icons/apple-touch-icon.png" />
+    <link rel="shortcut icon" href="./favicon.ico" />
+  </head>
+  <body class="bg-base-100 text-base-content antialiased overflow-hidden font-sans">
+    <div
+      id="pt-root"
+      class="pt-root"
+      role="status"
+      aria-live="polite"
+      aria-label="กำลังโหลดหน้า กรุณารอสักครู่"
+      aria-hidden="true"
+    >
+      <i class="pt-panel" style="--pt-i:0"></i>
+      <i class="pt-panel" style="--pt-i:1"></i>
+      <i class="pt-panel" style="--pt-i:2"></i>
+      <i class="pt-panel" style="--pt-i:3"></i>
+      <i class="pt-panel" style="--pt-i:4"></i>
+      <i class="pt-panel" style="--pt-i:5"></i>
+      <div class="pt-mid">
+        <div class="pt-tile">
+          <img
+            class="pt-logo"
+            src="./assets/icons/apple-touch-icon.png"
+            alt=""
+            draggable="false"
+          />
+        </div>
+        <div class="pt-title">
+          กำลังโหลด<span class="pt-dots" aria-hidden="true"><i>.</i><i>.</i><i>.</i></span>
+        </div>
+        <div class="pt-pct" aria-hidden="true">
+          <span data-pt-pct>0</span>%
+        </div>
+      </div>
+      <div class="pt-line"></div>
+    </div>
+
+    <script is:inline>
+      (function () {
+        var r = document.getElementById('pt-root');
+        if (!r) return;
+        var pct = r.querySelector('[data-pt-pct]');
+        var T = {
+          boot: true,
+          p: 0,
+          set: function (v) {
+            T.p = v;
+            r.style.setProperty('--pt-p', v.toFixed(1));
+            if (pct) pct.textContent = Math.round(v);
+          },
+        };
+        window.__pt = T;
+        r.setAttribute('aria-hidden', 'false');
+        requestAnimationFrame(function () {
+          requestAnimationFrame(function () {
+            if (T.boot) r.classList.add('pt-on');
+          });
+        });
+        var iv = setInterval(function () {
+          if (!T.boot) return clearInterval(iv);
+          var els = document.querySelectorAll(
+            'script[src],link[rel=stylesheet],link[rel=modulepreload]'
+          );
+          var n = 0;
+          var d = 0;
+          for (var i = 0; i < els.length; i++) {
+            n++;
+            var e = performance.getEntriesByName(els[i].src || els[i].href);
+            if (e.length && e[0].responseEnd > 0) d++;
+          }
+          var rs = document.readyState;
+          var v =
+            4 +
+            (rs === 'loading' ? 0 : rs === 'interactive' ? 4 : 8) +
+            18 * (n ? d / n : 0);
+          if (v > T.p) T.set(v);
+        }, 100);
+        setTimeout(function () {
+          if (!T.boot) return;
+          T.boot = false;
+          clearInterval(iv);
+          r.classList.remove('pt-on');
+          r.setAttribute('aria-hidden', 'true');
+        }, 15000);
+      })();
+    </script>
+
+    <SmfApp client:only="react" />
+  </body>
+</html>

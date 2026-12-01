@@ -55,7 +55,7 @@ export function useLiveSync({
 
     const domModalOpen =
       typeof document !== 'undefined' &&
-      Boolean(document.querySelector('dialog[open], .swal2-container'));
+      Boolean(document.querySelector('dialog[open], .modal-open, .swal2-container'));
     const activeTag = typeof document !== 'undefined' ? document.activeElement?.tagName : null;
     const vis = typeof document !== 'undefined' ? document.visibilityState : 'visible';
 
