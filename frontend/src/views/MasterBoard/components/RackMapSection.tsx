@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { AlertTriangle, Boxes, ChevronLeft, ChevronRight, Plus } from 'lucide-react';
 import type { SheetDataPayload } from '@/types/board';
 import { addMagazine } from '@/utility/Service/API/boardsApi';
@@ -7,6 +7,7 @@ import { showApiError, showSuccessToast } from '@/utility/Sweet_alert/alerts';
 export interface RackMapSectionProps {
   sheetData: SheetDataPayload;
   rackPerPage?: number;
+  insertBlockedReason?: string;
   onSelectEmptyShelf: (shelf: string, shelfNo: number) => void;
   onEditBoard: (id: number) => void;
   onMagazineAdded: () => Promise<void> | void;
@@ -23,6 +24,7 @@ const CELL_STYLES: Record<string, string> = {
 const RackMapSection: React.FC<RackMapSectionProps> = ({
   sheetData,
   rackPerPage = 6,
+  insertBlockedReason = '',
   onSelectEmptyShelf,
   onEditBoard,
   onMagazineAdded,
@@ -31,6 +33,11 @@ const RackMapSection: React.FC<RackMapSectionProps> = ({
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [adding, setAdding] = useState(false);
   const [magPage, setMagPage] = useState(1);
+
+  useEffect(() => {
+    setMagPage(1);
+    setConfirmOpen(false);
+  }, [zone, sheet]);
 
   const magazines = useMemo(() => rack.magazines ?? [], [rack.magazines]);
   const totalPages = Math.max(1, Math.ceil(magazines.length / rackPerPage));
@@ -125,7 +132,8 @@ const RackMapSection: React.FC<RackMapSectionProps> = ({
               ) : (
                 <div className="flex flex-wrap items-center gap-2">
                   <span>
-                    เพิ่ม Magazine #{rack.mag_count + 1} (Shelf {rack.next_range[0]}-
+                    เพิ่ม Magazine #{rack.mag_count + 1} (Shelf {sp}
+                    {rack.next_range[0]}-{sp}
                     {rack.next_range[1]})?
                   </span>
                   <button
@@ -198,13 +206,19 @@ const RackMapSection: React.FC<RackMapSectionProps> = ({
                       </button>
                     );
                   }
+                  const addDisabled = Boolean(insertBlockedReason);
                   return (
                     <button
                       key={slot.no}
                       type="button"
-                      title={`${slot.shelf} · Empty`}
+                      disabled={addDisabled}
+                      title={addDisabled ? insertBlockedReason : `${slot.shelf} · Empty`}
                       onClick={() => onSelectEmptyShelf(slot.shelf, slot.no)}
-                      className="h-7 flex items-center justify-center rounded text-[11px] bg-base-100 text-base-content/45 border border-base-300 hover:border-primary hover:text-primary cursor-pointer transition"
+                      className={`h-7 flex items-center justify-center rounded text-[11px] bg-base-100 text-base-content/45 border border-base-300 transition ${
+                        addDisabled
+                          ? 'opacity-60 cursor-not-allowed'
+                          : 'hover:border-primary hover:text-primary cursor-pointer'
+                      }`}
                     >
                       {slot.shelf}
                     </button>

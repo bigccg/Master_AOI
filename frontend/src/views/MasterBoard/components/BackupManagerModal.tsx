@@ -184,9 +184,11 @@ const BackupManagerModal: React.FC<BackupManagerModalProps> = ({
     }
   };
 
-  const snapshots = (data?.snapshots ?? []).filter(
-    (s) => filter === 'all' || s.snapshot_type === filter,
-  );
+  const snapshots = (data?.snapshots ?? []).filter((s) => {
+    if (filter === 'all') return true;
+    if (filter === 'manual') return s.snapshot_type === 'manual' || s.snapshot_type === 'uploaded';
+    return s.snapshot_type === filter;
+  });
 
   return (
     <dialog

@@ -166,6 +166,7 @@ describe('RackMapSection', () => {
     expect(onSelectEmptyShelf).toHaveBeenCalledWith('B2', 2);
 
     fireEvent.click(screen.getByRole('button', { name: /Add Magazine/i }));
+    expect(screen.getByText(/Shelf B51-B100/i)).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /Confirm/i }));
 
     await waitFor(() => {

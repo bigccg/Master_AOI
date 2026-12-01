@@ -2,21 +2,7 @@ import React from 'react';
 import { Layers, Info } from 'lucide-react';
 import { useBootstrap } from '@/context/BootstrapContext';
 import type { SheetDataPayload } from '@/types/board';
-import { ALL_ZONES_KEY, isAllZones } from '@/utility/topologyHelpers';
-
-const DOT_BG: Record<string, string> = {
-  emerald: 'bg-emerald-500',
-  blue: 'bg-blue-500',
-  amber: 'bg-amber-500',
-  rose: 'bg-rose-500',
-  violet: 'bg-violet-500',
-  purple: 'bg-purple-500',
-  cyan: 'bg-cyan-500',
-  teal: 'bg-teal-500',
-  indigo: 'bg-indigo-500',
-  orange: 'bg-orange-500',
-  slate: 'bg-slate-400',
-};
+import { ALL_ZONES_KEY, isAllZones, sheetDotClass } from '@/utility/topologyHelpers';
 
 export interface ZoneShelfSelectorProps {
   zone: string;
@@ -104,7 +90,7 @@ const ZoneShelfSelector: React.FC<ZoneShelfSelectorProps> = ({
           {!allZonesSelected
             ? tabs.map((tab) => {
                 const active = sheet === tab.key;
-                const dotCls = DOT_BG[tab.dot] || DOT_BG.slate;
+                const dotCls = sheetDotClass(tab.dot);
                 return (
                   <button
                     key={tab.key}

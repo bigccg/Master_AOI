@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { MessageSquare, Save, X } from 'lucide-react';
 import type { ProgramRow, ProgramStageMutationResponse } from '@/types/program';
+import { ApiError } from '@/utility/Service/API/apiClient';
 import { updateMeta } from '@/utility/Service/API/programsApi';
 import { showApiError, showSuccessToast } from '@/utility/Sweet_alert/alerts';
 
@@ -9,9 +10,16 @@ export interface RemarkModalProps {
   program: ProgramRow | null;
   onClose: () => void;
   onSaved: (res: ProgramStageMutationResponse) => void;
+  onConflict?: () => Promise<void> | void;
 }
 
-const RemarkModal: React.FC<RemarkModalProps> = ({ open, program, onClose, onSaved }) => {
+const RemarkModal: React.FC<RemarkModalProps> = ({
+  open,
+  program,
+  onClose,
+  onSaved,
+  onConflict,
+}) => {
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
 
@@ -38,6 +46,10 @@ const RemarkModal: React.FC<RemarkModalProps> = ({ open, program, onClose, onSav
       onClose();
     } catch (err) {
       await showApiError(err, 'บันทึกหมายเหตุไม่สำเร็จ');
+      if (err instanceof ApiError && err.status === 409) {
+        await onConflict?.();
+        onClose();
+      }
     } finally {
       setBusy(false);
     }

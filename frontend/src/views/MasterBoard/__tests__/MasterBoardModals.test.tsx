@@ -8,6 +8,7 @@ import * as boardsApi from '@/utility/Service/API/boardsApi';
 import * as exportApi from '@/utility/Service/API/exportApi';
 import * as adminApi from '@/utility/Service/API/adminApi';
 import type { SheetDataPayload } from '@/types/board';
+import type { TopologyData } from '@/types/topology';
 
 const mockRefreshBootstrap = vi.fn().mockResolvedValue(null);
 const mockSetAdminState = vi.fn();
@@ -28,10 +29,10 @@ let mockBootstrapState = {
     zoneOrder: ['General'],
     zones: {
       General: { label: 'ทั่วไป / General', short: 'General', active: true, sheets: ['B200_Gen'] },
-    },
+    } as TopologyData['zones'],
     sheets: {
-      B200_Gen: { label: '200x250 mm', dot: 'emerald', prefix: 'B', zone: 'General', active: true },
-    },
+      B200_Gen: { label: '200x250 mm', dot: 'bg-emerald-500', prefix: 'B', zone: 'General', active: true },
+    } as TopologyData['sheets'],
   },
   data: {
     admin_configured: true,
@@ -237,6 +238,78 @@ describe('ExportStationModal', () => {
     const dlLink = screen.getByRole('link', { name: /ส่งออก|Download|Export/i });
     expect(dlLink.getAttribute('href')).toContain('api/export.php');
     expect(dlLink.getAttribute('href')).toContain('export=1');
+  });
+
+  it('prunes hidden selectedSheets when selected zones change', async () => {
+    const prevTopo = mockBootstrapState.topology;
+    mockBootstrapState = {
+      ...mockBootstrapState,
+      topology: {
+        defaultZone: 'General',
+        zoneOrder: ['General', 'Plant2'],
+        zones: {
+          General: { label: 'General', short: 'Gen', active: true, sheets: ['B200_Gen'] },
+          Plant2: { label: 'Plant 2', short: 'P2', active: true, sheets: ['P2_A'] },
+        },
+        sheets: {
+          B200_Gen: { label: '200x250 mm', dot: 'bg-emerald-500', prefix: 'B', zone: 'General', active: true },
+          P2_A: { label: 'P2 A', dot: 'bg-sky-500', prefix: 'PA', zone: 'Plant2', active: true },
+        },
+      },
+    };
+    const previewSpy = vi.spyOn(exportApi, 'fetchExportPreview').mockResolvedValue({
+      success: true,
+      total_boards: 5,
+      matrix_rows: 1,
+      cnt_g: 4,
+      cnt_d: 1,
+      cnt_gd: 0,
+      cnt_bare: 0,
+      cnt_bad_mark: 0,
+      years: {},
+      months: {},
+      zone_counts: { General: 4, Plant2: 1 },
+      sheet_counts: { B200_Gen: 4, P2_A: 1 },
+      zones_meta: {},
+      sheets_meta: {},
+      summary_text: 'Summary',
+    });
+
+    try {
+      render(
+        <ExportStationModal
+          open={true}
+          initialScope="boards"
+          currentFilters={{
+            zone: 'General',
+            sheet: 'B200_Gen',
+            q: '',
+            shelf: 'ALL',
+            period: 'ALL',
+            board_type: 'ALL',
+            status: 'ALL',
+            other: 'ALL',
+            page: 1,
+            pageSize: 10,
+            sort: 'shelf',
+            dir: 'asc',
+          }}
+          onClose={vi.fn()}
+        />,
+      );
+
+      // Select Plant2 and deselect General -> B200_Gen is no longer available and should be pruned
+      fireEvent.click(screen.getByRole('button', { name: /P2/i }));
+      fireEvent.click(screen.getByRole('button', { name: /Gen/i }));
+
+      await waitFor(() => {
+        const lastCall = previewSpy.mock.calls.at(-1)?.[0];
+        expect(lastCall?.zones).toBe('Plant2');
+        expect(lastCall?.sheets).toBe('ALL');
+      });
+    } finally {
+      mockBootstrapState.topology = prevTopo;
+    }
   });
 });
 

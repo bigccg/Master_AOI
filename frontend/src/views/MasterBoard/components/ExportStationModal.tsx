@@ -73,12 +73,36 @@ const ExportStationModal: React.FC<ExportStationModalProps> = ({
     setStatusMode(currentFilters.status !== 'ALL' ? currentFilters.status : 'ALL');
   }, [open, initialScope, currentFilters]);
 
+  const zonesList = topology.zoneOrder.filter((zk) => Boolean(topology.zones[zk]));
+  const availableSheets = useMemo(() => {
+    const scopeZones = selectedZones.length > 0 ? selectedZones : zonesList;
+    const keys: string[] = [];
+    for (const zk of scopeZones) {
+      for (const sh of topology.zones[zk]?.sheets ?? []) {
+        if (!keys.includes(sh)) keys.push(sh);
+      }
+    }
+    return keys;
+  }, [selectedZones, zonesList, topology.zones]);
+
+  useEffect(() => {
+    setSelectedSheets((prev) => {
+      const next = prev.filter((sh) => availableSheets.includes(sh));
+      return next.length === prev.length ? prev : next;
+    });
+  }, [availableSheets]);
+
+  const effectiveSheets = useMemo(
+    () => selectedSheets.filter((sh) => availableSheets.includes(sh)),
+    [selectedSheets, availableSheets],
+  );
+
   const queryParams = useMemo<ExportFilterParams>(
     () => ({
       format,
       include_tables: includeTables,
       zones: selectedZones.length > 0 ? selectedZones.join(',') : 'ALL',
-      sheets: selectedSheets.length > 0 ? selectedSheets.join(',') : 'ALL',
+      sheets: effectiveSheets.length > 0 ? effectiveSheets.join(',') : 'ALL',
       year,
       months: selectedMonths.length > 0 ? selectedMonths.join(',') : 'ALL',
       other_mode: otherMode,
@@ -91,7 +115,7 @@ const ExportStationModal: React.FC<ExportStationModalProps> = ({
       format,
       includeTables,
       selectedZones,
-      selectedSheets,
+      effectiveSheets,
       year,
       selectedMonths,
       otherMode,
@@ -122,18 +146,6 @@ const ExportStationModal: React.FC<ExportStationModalProps> = ({
       window.clearTimeout(timer);
     };
   }, [open, queryParams]);
-
-  const zonesList = topology.zoneOrder.filter((zk) => Boolean(topology.zones[zk]));
-  const availableSheets = useMemo(() => {
-    const scopeZones = selectedZones.length > 0 ? selectedZones : zonesList;
-    const keys: string[] = [];
-    for (const zk of scopeZones) {
-      for (const sh of topology.zones[zk]?.sheets ?? []) {
-        if (!keys.includes(sh)) keys.push(sh);
-      }
-    }
-    return keys;
-  }, [selectedZones, zonesList, topology.zones]);
 
   if (!open) return null;
 

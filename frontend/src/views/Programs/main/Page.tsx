@@ -144,6 +144,7 @@ const ProgramsPage: React.FC = () => {
             });
           }
         }}
+        onConflict={() => loadPrograms()}
         onOperatorsChanged={(nextOps, nextOwners) => {
           setOperators(nextOps);
           if (Array.isArray(nextOwners)) setOwners(nextOwners);
@@ -154,6 +155,7 @@ const ProgramsPage: React.FC = () => {
         open={Boolean(remarkModalRow)}
         program={remarkModalRow}
         onClose={() => setRemarkModalRow(null)}
+        onConflict={() => loadPrograms()}
         onSaved={(res) => {
           if (res.program) applyProgramUpdate(res.program);
           if (res.kpi) setKpi(res.kpi);

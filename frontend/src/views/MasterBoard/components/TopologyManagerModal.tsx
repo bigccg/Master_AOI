@@ -26,6 +26,7 @@ import {
 } from '@/utility/Service/API/topologyApi';
 import { ApiError } from '@/utility/Service/API/apiClient';
 import { confirmAction, showApiError, showSuccessToast } from '@/utility/Sweet_alert/alerts';
+import { sheetDotClass } from '@/utility/topologyHelpers';
 
 export interface TopologyManagerModalProps {
   open: boolean;
@@ -54,20 +55,6 @@ type FormState =
       sort_order: string;
       move_blocked_reason?: string | null;
     };
-
-const DOT_SWATCH: Record<string, string> = {
-  emerald: 'bg-emerald-500',
-  blue: 'bg-blue-500',
-  amber: 'bg-amber-500',
-  rose: 'bg-rose-500',
-  violet: 'bg-violet-500',
-  purple: 'bg-purple-500',
-  cyan: 'bg-cyan-500',
-  teal: 'bg-teal-500',
-  indigo: 'bg-indigo-500',
-  orange: 'bg-orange-500',
-  slate: 'bg-slate-400',
-};
 
 const TopologyManagerModal: React.FC<TopologyManagerModalProps> = ({
   open,
@@ -251,7 +238,7 @@ const TopologyManagerModal: React.FC<TopologyManagerModalProps> = ({
   };
 
   const openSheetCreate = (zoneKey: string) => {
-    const firstDot = managerData?.palette?.[0]?.value || 'emerald';
+    const firstDot = managerData?.palette?.[0]?.value || 'bg-lime-500';
     setFormErrors([]);
     setFieldErrors({});
     setForm({
@@ -566,9 +553,7 @@ const TopologyManagerModal: React.FC<TopologyManagerModalProps> = ({
                           onChange={() => setForm({ ...form, dot_color: p.value })}
                         />
                         <span
-                          className={`w-2.5 h-2.5 rounded-full ${
-                            DOT_SWATCH[p.value] || DOT_SWATCH.slate
-                          }`}
+                          className={`w-2.5 h-2.5 rounded-full ${sheetDotClass(p.value)}`}
                         />
                         <span>{p.label}</span>
                       </label>
@@ -691,9 +676,7 @@ const TopologyManagerModal: React.FC<TopologyManagerModalProps> = ({
                         <div className="flex items-center gap-2 min-w-0">
                           <GripVertical size={14} className="opacity-45 cursor-grab shrink-0" />
                           <span
-                            className={`w-2.5 h-2.5 rounded-full shrink-0 ${
-                              DOT_SWATCH[s.dot] || DOT_SWATCH.slate
-                            }`}
+                            className={`w-2.5 h-2.5 rounded-full shrink-0 ${sheetDotClass(s.dot)}`}
                           />
                           <span className="font-semibold truncate">{s.label}</span>
                           <span className="badge badge-ghost badge-xs font-mono">

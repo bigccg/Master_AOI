@@ -9,7 +9,10 @@ import React, {
 } from 'react';
 import type { AdminAuthMeta, BootstrapResponse } from '../types/bootstrap';
 import type { TopologyData } from '../types/topology';
-import { registerCsrfBridge } from '../utility/Service/API/apiClient';
+import {
+  registerCsrfBridge,
+  registerSessionSyncBridge,
+} from '../utility/Service/API/apiClient';
 import { fetchBootstrap } from '../utility/Service/API/bootstrapApi';
 import {
   EMPTY_TOPOLOGY,
@@ -57,6 +60,7 @@ export const BootstrapProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   const [topology, setTopology] = useState<TopologyData>(EMPTY_TOPOLOGY);
 
   const csrfRef = useRef<string>('');
+  const refreshInFlightRef = useRef<Promise<BootstrapResponse | null> | null>(null);
 
   const updateCsrf = useCallback((token: string) => {
     if (!token) return;
@@ -64,32 +68,46 @@ export const BootstrapProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     setCsrfToken(token);
   }, []);
 
+  const refreshBootstrap = useCallback(async (): Promise<BootstrapResponse | null> => {
+    if (refreshInFlightRef.current) {
+      return refreshInFlightRef.current;
+    }
+    const job = (async (): Promise<BootstrapResponse | null> => {
+      try {
+        setError(null);
+        const res = await fetchBootstrap();
+        setData(res);
+        if (res.csrf) {
+          csrfRef.current = res.csrf;
+          setCsrfToken(res.csrf);
+        }
+        setIsAdmin(Boolean(res.is_admin));
+        setAdminAuth(res.admin_auth ?? DEFAULT_ADMIN_AUTH);
+        setTopology(res.topology ?? EMPTY_TOPOLOGY);
+        return res;
+      } catch (err) {
+        const msg =
+          err instanceof Error ? err.message : 'ไม่สามารถโหลดข้อมูลระบบได้ / Failed to bootstrap app';
+        setError(msg);
+        return null;
+      } finally {
+        refreshInFlightRef.current = null;
+        setLoading(false);
+      }
+    })();
+    refreshInFlightRef.current = job;
+    return job;
+  }, []);
+
   useEffect(() => {
     registerCsrfBridge(() => csrfRef.current, updateCsrf);
-  }, [updateCsrf]);
-
-  const refreshBootstrap = useCallback(async (): Promise<BootstrapResponse | null> => {
-    try {
-      setError(null);
-      const res = await fetchBootstrap();
-      setData(res);
-      if (res.csrf) {
-        csrfRef.current = res.csrf;
-        setCsrfToken(res.csrf);
-      }
-      setIsAdmin(Boolean(res.is_admin));
-      setAdminAuth(res.admin_auth ?? DEFAULT_ADMIN_AUTH);
-      setTopology(res.topology ?? EMPTY_TOPOLOGY);
-      return res;
-    } catch (err) {
-      const msg =
-        err instanceof Error ? err.message : 'ไม่สามารถโหลดข้อมูลระบบได้ / Failed to bootstrap app';
-      setError(msg);
-      return null;
-    } finally {
-      setLoading(false);
-    }
-  }, []);
+    registerSessionSyncBridge(() => {
+      void refreshBootstrap();
+    });
+    return () => {
+      registerSessionSyncBridge(null);
+    };
+  }, [updateCsrf, refreshBootstrap]);
 
   useEffect(() => {
     void refreshBootstrap();

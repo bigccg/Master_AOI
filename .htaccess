@@ -4,7 +4,7 @@ Options -Indexes
 
 # ---- Never served: dotfiles, Node manifests, backups, dumps, docs, scripts -----
 RedirectMatch 404 /\.
-<If "%{REQUEST_URI} =~ m#/\.#">
+<If "%{REQUEST_URI} =~ m#/\.|/(frontend|dist)(/|$)#i">
     Require all denied
 </If>
 

@@ -94,7 +94,7 @@ const MasterBoardPage: React.FC = () => {
           onClick={() =>
             setExportState({
               open: true,
-              scope: filters.sheet === 'ALL' ? 'matrix' : 'boards',
+              scope: 'boards',
             })
           }
           className="btn btn-outline btn-sm gap-1"
@@ -228,6 +228,7 @@ const MasterBoardPage: React.FC = () => {
         <RackMapSection
           sheetData={sheetData}
           rackPerPage={bootstrapData?.rack_per_page ?? 6}
+          insertBlockedReason={blockedReason}
           onSelectEmptyShelf={(shelf) =>
             setBoardModalState({ open: true, mode: 'add', initialShelf: shelf })
           }

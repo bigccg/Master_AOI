@@ -6,7 +6,7 @@ if (php_sapi_name() === 'cli-server') {
     $path = parse_url($_SERVER['REQUEST_URI'] ?? '', PHP_URL_PATH);
     if (
         is_string($path)
-        && preg_match('#/\.|^/(config|includes|components|frontend|docs)(/|$)|/(package(-lock)?|tsconfig)\.json$|\.(zip|tar|t?gz|7z|rar|bak|old|orig|swp|tmp|log|sql|sqlite|md|sh|bat|dist)$#i', rawurldecode($path))
+        && preg_match('#/\.|^/(config|includes|components|frontend|dist|docs)(/|$)|/(package(-lock)?|tsconfig)\.json$|\.(zip|tar|t?gz|7z|rar|bak|old|orig|swp|tmp|log|sql|sqlite|md|sh|bat|dist)$#i', rawurldecode($path))
     ) {
         http_response_code(404);
         exit('Not Found');

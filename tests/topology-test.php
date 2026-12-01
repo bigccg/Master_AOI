@@ -783,7 +783,7 @@ try {
     section('(ฎ) ไฟล์ที่ห้ามเข้าถึงผ่านเว็บ / web exposure');
 
     $blocked = ['/.git/config', '/.git/HEAD', '/%2egit/config', '/.htaccess', '/config/database.php', '/includes/admin-auth.php',
-                '/frontend/package.json', '/package.json', '/README.md', '/docs/zone-sheet-manager.md', '/tests/.htaccess'];
+                '/frontend/package.json', '/frontend/src/index.css', '/dist/', '/dist/index.html', '/package.json', '/README.md', '/docs/zone-sheet-manager.md', '/tests/.htaccess'];
     $res = [];
     foreach ($blocked as $p) {
         $res[$p] = statusOf($base . $p);
@@ -807,7 +807,7 @@ try {
         $res = [];
         foreach (['/.git/config', '/.git/HEAD', '/%2egit/config', '/.htaccess', '/tests/topology-test.php', '/tests/number-code-test.php',
                   '/scripts/check-duplicate-codes.php', '/scripts/admin-password-hash.php', '/config/database.php', '/includes/admin-auth.php',
-                  '/frontend/package.json', '/package.json', '/docs/zone-sheet-manager.md', '/README.md', '/OFFLINE.md', '/start-offline.sh'] as $p) {
+                  '/frontend/package.json', '/frontend/src/index.css', '/dist/', '/dist/index.html', '/package.json', '/docs/zone-sheet-manager.md', '/README.md', '/OFFLINE.md', '/start-offline.sh'] as $p) {
             $res[$p] = statusOf($apache . $p);
         }
         check("(ฎ) Apache ($apache): ทุก path ที่ห้ามได้ 403/404", !array_diff($res, [403, 404]), json_encode($res));

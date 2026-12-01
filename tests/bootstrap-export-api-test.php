@@ -193,6 +193,21 @@ try {
         $csv = httpReq("{$baseUrl}/api/export.php?export=1&format=csv&zones=General", 'GET', null, [], $cookies);
         check('GET /api/export.php?export=1&format=csv returns CSV with row', $csv['status'] === 200 && strpos($csv['body'], 'Number Code') !== false && strpos($csv['body'], 'PROD-BOOT-01') !== false);
 
+        // Sync program from D-board and verify Programs CSV export columns are populated
+        $progList = httpReq("{$baseUrl}/api/programs.php", 'GET', null, [], $cookies);
+        check('GET /api/programs.php returns synced program from D-board', $progList['status'] === 200 && strpos($progList['body'], 'PROD-BOOT-01') !== false);
+        $progCsv = httpReq("{$baseUrl}/api/programs.php?export=1", 'GET', null, [], $cookies);
+        check(
+            'GET /api/programs.php?export=1 returns CSV with populated Model, Side, Machine, Stage, and Overall Status',
+            $progCsv['status'] === 200
+            && strpos($progCsv['body'], 'PROD-BOOT-01') !== false
+            && strpos($progCsv['body'], 'F-Side') !== false
+            && strpos($progCsv['body'], 'OMRON') !== false
+            && strpos($progCsv['body'], 'Queued') !== false
+            && strpos($progCsv['body'], 'Not Started') !== false,
+            substr($progCsv['body'], 0, 300)
+        );
+
         // Admin auth IP logout + ip_login over HTTP
         $auth1 = httpReq("{$baseUrl}/api/admin_auth.php", 'GET', null, [], $cookies);
         $auth1Json = json_decode($auth1['body'], true);

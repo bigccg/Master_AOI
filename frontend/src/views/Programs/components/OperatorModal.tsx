@@ -19,6 +19,7 @@ export interface OperatorModalProps {
   operators: ProgramOperatorOption[];
   onClose: () => void;
   onSaved: (res: ProgramStageMutationResponse) => void;
+  onConflict?: () => Promise<void> | void;
   onOperatorsChanged: (
     operators: ProgramOperatorOption[],
     owners?: string[],
@@ -31,6 +32,7 @@ const OperatorModal: React.FC<OperatorModalProps> = ({
   operators,
   onClose,
   onSaved,
+  onConflict,
   onOperatorsChanged,
 }) => {
   const [newName, setNewName] = useState('');
@@ -55,6 +57,10 @@ const OperatorModal: React.FC<OperatorModalProps> = ({
       onClose();
     } catch (err) {
       await showApiError(err, 'อัปเดตผู้ทำไม่สำเร็จ');
+      if (err instanceof ApiError && err.status === 409) {
+        await onConflict?.();
+        onClose();
+      }
     } finally {
       setBusy(false);
     }

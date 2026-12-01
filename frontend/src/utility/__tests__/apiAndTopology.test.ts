@@ -1,11 +1,12 @@
 import { describe, it, expect, vi } from 'vitest';
-import { normalizeApiError } from '../Service/API/apiClient';
+import { normalizeApiError, registerSessionSyncBridge } from '../Service/API/apiClient';
 import {
   normalizeZone,
   zoneSheets,
   resolveSheetInZone,
   insertBlockedReason,
   zoneOptionLabel,
+  sheetDotClass,
   INSERT_MESSAGES,
 } from '../topologyHelpers';
 import { shouldSkipAutoSync } from '../../hooks/useLiveSync';
@@ -43,28 +44,28 @@ const SAMPLE_TOPOLOGY: TopologyData = {
   sheets: {
     B200_Gen: {
       label: '200x250 mm',
-      dot: 'emerald',
+      dot: 'bg-emerald-500',
       prefix: 'B',
       zone: 'General',
       active: true,
     },
     DisabledSheet: {
       label: 'Disabled Shelf',
-      dot: 'amber',
+      dot: 'bg-amber-400',
       prefix: 'A',
       zone: 'General',
       active: false,
     },
     D_Sheet: {
       label: 'D Shelf',
-      dot: 'blue',
+      dot: 'bg-blue-500',
       prefix: 'B',
       zone: 'DisabledZone',
       active: true,
     },
     Off_Sheet: {
       label: 'Off Shelf',
-      dot: 'rose',
+      dot: 'bg-violet-600',
       prefix: 'CD',
       zone: 'NoActiveSheets',
       active: false,
@@ -120,9 +121,35 @@ describe('normalizeApiError', () => {
     expect(err.locked).toBe(300);
     expect(err.auth).toBe('locked');
   });
+
+  it('triggers session resync bridge on HTTP 401 and 403 but not 422', () => {
+    const onSessionDesync = vi.fn();
+    registerSessionSyncBridge(onSessionDesync);
+
+    normalizeApiError({ response: { status: 422, data: { errors: ['validation'] } } });
+    expect(onSessionDesync).not.toHaveBeenCalled();
+
+    normalizeApiError({ response: { status: 401, data: { errors: ['expired'], auth: 'expired' } } });
+    normalizeApiError({ response: { status: 403, data: { errors: ['csrf'] } } });
+    expect(onSessionDesync).toHaveBeenNthCalledWith(1, 401);
+    expect(onSessionDesync).toHaveBeenNthCalledWith(2, 403);
+    registerSessionSyncBridge(null);
+  });
 });
 
 describe('topologyHelpers', () => {
+  it('resolves backend SHEET_DOT_PALETTE classes, legacy names, and fallback cleanly', () => {
+    expect(sheetDotClass('bg-lime-500')).toBe('bg-lime-500');
+    expect(sheetDotClass('bg-yellow-400')).toBe('bg-yellow-400');
+    expect(sheetDotClass('bg-emerald-500')).toBe('bg-emerald-500');
+    expect(sheetDotClass('bg-amber-400')).toBe('bg-amber-400');
+    expect(sheetDotClass('bg-sky-500')).toBe('bg-sky-500');
+    expect(sheetDotClass('bg-blue-500')).toBe('bg-blue-500');
+    expect(sheetDotClass('bg-violet-600')).toBe('bg-violet-600');
+    expect(sheetDotClass('bg-slate-500')).toBe('bg-slate-500');
+    expect(sheetDotClass('emerald')).toBe('bg-emerald-500');
+    expect(sheetDotClass('unknown-class')).toBe('bg-slate-500');
+  });
   it('normalizes zones and resolves sheets within zones', () => {
     expect(normalizeZone(SAMPLE_TOPOLOGY, 'unknown')).toBe('General');
     expect(normalizeZone(SAMPLE_TOPOLOGY, 'ALL')).toBe('ALL');

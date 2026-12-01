@@ -30,6 +30,7 @@ export class ApiError extends Error {
 
 let csrfGetter: () => string = () => '';
 let csrfSetter: (token: string) => void = () => {};
+let sessionSyncHandler: ((status: number) => void) | null = null;
 
 /** Connects active CSRF state (e.g. BootstrapContext) to outgoing POSTs and token rotations. */
 export function registerCsrfBridge(
@@ -38,6 +39,13 @@ export function registerCsrfBridge(
 ): void {
   csrfGetter = getCsrf;
   csrfSetter = setCsrf;
+}
+
+/** Registers a callback invoked on HTTP 401/403 so BootstrapContext can resync admin/CSRF state. */
+export function registerSessionSyncBridge(
+  handler: ((status: number) => void) | null,
+): void {
+  sessionSyncHandler = handler;
 }
 
 export const apiClient = axios.create({
@@ -116,6 +124,10 @@ export function normalizeApiError(
     const auth = typeof data.auth === 'string' ? data.auth : undefined;
     const locked = typeof data.locked === 'number' ? data.locked : undefined;
 
+    if ((status === 401 || status === 403) && sessionSyncHandler) {
+      sessionSyncHandler(status);
+    }
+
     return new ApiError({
       status,
       errors,
@@ -138,6 +150,9 @@ function ensureSuccessPayload<T>(status: number, data: T): T {
   if (data && typeof data === 'object') {
     const rec = data as Record<string, unknown>;
     if (rec.success === false) {
+      if ((status === 401 || status === 403 || rec.auth === 'expired') && sessionSyncHandler) {
+        sessionSyncHandler(status);
+      }
       throw new ApiError({
         status,
         errors: extractErrors(rec, 'ดำเนินการไม่สำเร็จ / Action failed'),

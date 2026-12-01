@@ -119,3 +119,29 @@ export function zoneOptionLabel(topo: TopologyData, z: string): string {
   }
   return zone.label + suffix;
 }
+
+const SHEET_DOT_CLASSES: Record<string, string> = {
+  'bg-lime-500': 'bg-lime-500',
+  'bg-yellow-400': 'bg-yellow-400',
+  'bg-emerald-500': 'bg-emerald-500',
+  'bg-amber-400': 'bg-amber-400',
+  'bg-sky-500': 'bg-sky-500',
+  'bg-blue-500': 'bg-blue-500',
+  'bg-violet-600': 'bg-violet-600',
+  'bg-slate-500': 'bg-slate-500',
+  // Legacy short color names
+  lime: 'bg-lime-500',
+  yellow: 'bg-yellow-400',
+  emerald: 'bg-emerald-500',
+  amber: 'bg-amber-400',
+  sky: 'bg-sky-500',
+  blue: 'bg-blue-500',
+  violet: 'bg-violet-600',
+  slate: 'bg-slate-500',
+};
+
+/** Resolves a backend SHEET_DOT_PALETTE class (or legacy short color key) to a compiled Tailwind bg-* class. */
+export function sheetDotClass(dot: string | null | undefined): string {
+  const key = String(dot || '').trim();
+  return SHEET_DOT_CLASSES[key] || 'bg-slate-500';
+}

@@ -65,21 +65,36 @@ if (qs('export') === '1' || qs('export') === 'csv') {
     $out = fopen('php://output', 'w');
     if ($out !== false) {
         fwrite($out, "\xEF\xBB\xBF");
-        fputcsv($out, ['ID', 'Program Name', 'PCB Type', 'Machine', 'Owner', 'Stage 1 (Create)', 'Stage 2 (Teach)', 'Stage 3 (Dry Run)', 'Stage 4 (Sign-off)', 'Overall Status', 'Updated At']);
+        fputcsv($out, [
+            'ID', 'Model', 'Side', 'Machine', 'Owner',
+            'Master D', 'Master G+D', 'Shelf',
+            'Stage 1 (Capture P/D)', 'Stage 2 (Make Good / Sheet)',
+            'Stage 3 (Master Good+Defect)', 'Stage 4 (Run Test Program)',
+            'Program OK', 'Overall Status', 'Note', 'Updated At',
+        ]);
+        $fmtStage = static function (int $code, string $by): string {
+            $label = PROGRAM_STAGE_STATUS[$code]['label'] ?? (string)$code;
+            return $by !== '' ? "{$label} ({$by})" : $label;
+        };
         foreach ($allRes['rows'] as $r) {
             $f = formatProgramRow($r);
             fputcsv($out, [
-                $f['id'] ?? '',
-                $f['program_name'] ?? '',
-                $f['pcb_type'] ?? '',
-                $f['machine'] ?? '',
-                $f['owner'] ?? '',
-                $f['stage1_label'] ?? $f['stage1_status'] ?? '',
-                $f['stage2_label'] ?? $f['stage2_status'] ?? '',
-                $f['stage3_label'] ?? $f['stage3_status'] ?? '',
-                $f['stage4_label'] ?? $f['stage4_status'] ?? '',
-                $f['status_label'] ?? $f['status'] ?? '',
-                $f['updated_at'] ?? '',
+                $f['id'],
+                $f['product_model'],
+                $f['side'],
+                $f['machine_type'],
+                $f['owner'],
+                $f['master_d'],
+                $f['master_gd'],
+                $f['shelf'],
+                $fmtStage((int)$f['stage_1'], (string)$f['stage_1_by']),
+                $fmtStage((int)$f['stage_2'], (string)$f['stage_2_by']),
+                $fmtStage((int)$f['stage_3'], (string)$f['stage_3_by']),
+                $fmtStage((int)$f['stage_4'], (string)$f['stage_4_by']),
+                $f['program_ok'],
+                computeProgramStatus($r),
+                $f['note'],
+                $f['updated_rel'],
             ]);
         }
         fclose($out);
