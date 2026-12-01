@@ -1,4 +1,5 @@
 import type { TopologyData } from './topology';
+import type { ProgramOperatorOption } from './program';
 
 export interface AdminAuthMeta {
   mode: 'ip_only' | 'ip_or_password' | 'password_only' | string;
@@ -50,6 +51,6 @@ export interface BootstrapResponse {
   constants: BootstrapConstants;
   programs: {
     owners: string[];
-    operators: string[];
+    operators: ProgramOperatorOption[];
   };
 }

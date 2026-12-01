@@ -43,11 +43,7 @@ export interface UpdateProgramStagePayload {
   status?: number;
   operator?: string;
   owner?: string;
-  machine_type?: string;
-  wait_reason?: string;
   note?: string;
-  program_ok?: string;
-  shelf?: string;
   version?: number;
 }
 
@@ -56,6 +52,40 @@ export function updateProgramStage(
 ): Promise<ProgramStageMutationResponse> {
   return apiPost<ProgramStageMutationResponse>('api/program_stage.php', { ...payload });
 }
+
+export function updateStage(
+  id: number,
+  stage: number,
+  status: number,
+  expectedVersion: number,
+  operator = '',
+  note?: string,
+): Promise<ProgramStageMutationResponse> {
+  return updateProgramStage({
+    action: 'stage',
+    id,
+    stage,
+    status,
+    version: expectedVersion,
+    operator,
+    ...(note !== undefined ? { note } : {}),
+  });
+}
+
+export function updateProgramMeta(payload: {
+  id: number;
+  owner?: string;
+  note?: string;
+  operator?: string;
+  version?: number;
+}): Promise<ProgramStageMutationResponse> {
+  return updateProgramStage({
+    action: 'meta',
+    ...payload,
+  });
+}
+
+export const updateMeta = updateProgramMeta;
 
 export function addProgramOperator(name: string): Promise<ProgramStageMutationResponse> {
   return apiPost<ProgramStageMutationResponse>('api/program_stage.php', {
@@ -88,4 +118,16 @@ export function undoProgramAudit(body: {
   operator?: string;
 }): Promise<ProgramUndoResponse> {
   return apiPost<ProgramUndoResponse>('api/program_undo.php', body);
+}
+
+export function undo(
+  programId: number,
+  auditId?: number,
+  operator = '',
+): Promise<ProgramUndoResponse> {
+  return undoProgramAudit({
+    program_id: programId,
+    audit_id: auditId,
+    operator,
+  });
 }

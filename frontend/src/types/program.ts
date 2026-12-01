@@ -1,3 +1,8 @@
+export interface ProgramOperatorOption {
+  name: string;
+  count: number;
+}
+
 export interface ProgramRow {
   id: number;
   product_model: string;
@@ -52,7 +57,7 @@ export interface ProgramsListResponse {
   data: ProgramRow[];
   kpi: ProgramKpi;
   owners: string[];
-  operators: string[];
+  operators: ProgramOperatorOption[];
   machines: string[];
   total: number;
   page: number;
@@ -63,13 +68,15 @@ export interface ProgramsListResponse {
 export interface ProgramStageMutationResponse {
   success: boolean;
   message?: string;
-  row?: ProgramRow;
+  program?: ProgramRow;
   kpi?: ProgramKpi;
   audit_id?: number;
   name?: string;
   owners?: string[];
-  operators?: string[];
+  operators?: ProgramOperatorOption[];
   version?: number;
+  conflict?: boolean;
+  current?: ProgramRow;
   errors?: string[];
   error?: string;
   status_code?: number;
@@ -89,7 +96,7 @@ export interface ProgramBulkResponse {
 export interface ProgramUndoResponse {
   success: boolean;
   message?: string;
-  row?: ProgramRow;
+  program?: ProgramRow;
   kpi?: ProgramKpi;
   errors?: string[];
   error?: string;
