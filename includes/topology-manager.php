@@ -759,14 +759,14 @@ function reorderSheets(PDO $pdo, array $in, string $ip): array
 function topologyApply(PDO $pdo, string $action, array $in, string $ip): array
 {
     topology($pdo);
-    return match ($action) {
-        'zone_create'   => createZone($pdo, $in, $ip),
-        'zone_update'   => updateZone($pdo, $in, $ip),
-        'zone_delete'   => deleteZone($pdo, $in, $ip),
-        'sheet_create'  => createSheet($pdo, $in, $ip),
-        'sheet_update'  => updateSheet($pdo, $in, $ip),
-        'sheet_delete'  => deleteSheet($pdo, $in, $ip),
-        'sheet_reorder' => reorderSheets($pdo, $in, $ip),
-        default         => topologyFail(400, [], [topologyMessage('unknown_action')]),
-    };
+    switch ($action) {
+        case 'zone_create':   return createZone($pdo, $in, $ip);
+        case 'zone_update':   return updateZone($pdo, $in, $ip);
+        case 'zone_delete':   return deleteZone($pdo, $in, $ip);
+        case 'sheet_create':  return createSheet($pdo, $in, $ip);
+        case 'sheet_update':  return updateSheet($pdo, $in, $ip);
+        case 'sheet_delete':  return deleteSheet($pdo, $in, $ip);
+        case 'sheet_reorder': return reorderSheets($pdo, $in, $ip);
+        default:              return topologyFail(400, [], [topologyMessage('unknown_action')]);
+    }
 }

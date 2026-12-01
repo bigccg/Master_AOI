@@ -17,7 +17,7 @@ function formatProgramDate(?string $dtStr): string
     try {
         $dt = new DateTime($dtStr, new DateTimeZone('Asia/Bangkok'));
         return $dt->format('d/m/Y');
-    } catch (Throwable) {
+    } catch (Throwable $e) {
         return (string)$dtStr;
     }
 }
@@ -34,7 +34,7 @@ function overdueDays(?string $dtStr, bool $isComplete): int
         $diff = $now->diff($dt);
         $days = (int)$diff->days;
         return $days > 14 ? $days : 0;
-    } catch (Throwable) {
+    } catch (Throwable $e) {
         return 0;
     }
 }

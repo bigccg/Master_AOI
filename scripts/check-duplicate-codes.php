@@ -79,7 +79,7 @@ function heading(string $text): void
 // ──────────────────────────────────────────────
 
 // Same defaults as db(); only used to explain a failed connection
-$dbHost = getenv('DB_HOST') ?: 'db';
+$dbHost = getenv('DB_HOST') ?: 'localhost';
 $dbPort = getenv('DB_PORT') ?: '3306';
 $dbName = getenv('AOI_DB_NAME') ?: 'Master_AoI';
 
