@@ -71,7 +71,10 @@ export function closeSwal(): void {
   Swal.close();
 }
 
-export function showApiError(error: unknown, fallbackTitle = 'เกิดข้อผิดพลาด / Error'): Promise<unknown> {
+export function showApiError(
+  error: unknown,
+  fallbackTitle = 'เกิดข้อผิดพลาด / Error',
+): Promise<unknown> {
   const messages =
     error instanceof ApiError
       ? error.errors
@@ -86,30 +89,40 @@ export function showApiError(error: unknown, fallbackTitle = 'เกิดข้
 
   const listHtml = [
     ...messages.map((m) => `<li>${escapeHtml(m)}</li>`),
-    ...fieldEntries.map(([field, msg]) => `<li><strong>${escapeHtml(field)}:</strong> ${escapeHtml(msg)}</li>`),
+    ...fieldEntries.map(
+      ([field, msg]) => `<li><strong>${escapeHtml(field)}:</strong> ${escapeHtml(msg)}</li>`,
+    ),
   ].join('');
 
-  return Swal.fire({
-    icon: 'error',
-    title: fallbackTitle,
-    html: `<ul class="text-left text-sm space-y-1 list-disc pl-5">${listHtml}</ul>`,
-    confirmButtonText: 'รับทราบ / OK',
-    buttonsStyling: false,
-    customClass: {
-      confirmButton: 'btn btn-error btn-sm',
-    },
-  });
+  try {
+    return Swal.fire({
+      icon: 'error',
+      title: fallbackTitle,
+      html: `<ul class="text-left text-sm space-y-1 list-disc pl-5">${listHtml}</ul>`,
+      confirmButtonText: 'รับทราบ / OK',
+      buttonsStyling: false,
+      customClass: {
+        confirmButton: 'btn btn-error btn-sm',
+      },
+    }).catch(() => undefined);
+  } catch {
+    return Promise.resolve(undefined);
+  }
 }
 
 export function showSuccessToast(title: string, text?: string): Promise<unknown> {
-  return Swal.fire({
-    toast: true,
-    position: 'top-end',
-    icon: 'success',
-    title,
-    text,
-    showConfirmButton: false,
-    timer: 2600,
-    timerProgressBar: true,
-  });
+  try {
+    return Swal.fire({
+      toast: true,
+      position: 'top-end',
+      icon: 'success',
+      title,
+      text,
+      showConfirmButton: false,
+      timer: 2600,
+      timerProgressBar: true,
+    }).catch(() => undefined);
+  } catch {
+    return Promise.resolve(undefined);
+  }
 }
