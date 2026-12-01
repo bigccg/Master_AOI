@@ -67,8 +67,6 @@ require __DIR__ . '/includes/export.php';
 
 <?php require __DIR__ . '/components/export-station.php'; ?>
 
-<?php require __DIR__ . '/components/import-station.php'; ?>
-
 <?php require __DIR__ . '/components/popups/admin-login-modal.php'; ?>
 
 <?php if ($isAdmin): ?>

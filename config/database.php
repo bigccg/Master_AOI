@@ -18,6 +18,23 @@ if (session_status() === PHP_SESSION_NONE) {
     session_start();
 }
 
+// PHP 7.x compatibility polyfills
+if (!function_exists('str_contains')) {
+    function str_contains(string $haystack, string $needle): bool {
+        return $needle === '' || strpos($haystack, $needle) !== false;
+    }
+}
+if (!function_exists('str_starts_with')) {
+    function str_starts_with(string $haystack, string $needle): bool {
+        return $needle === '' || strncmp($haystack, $needle, strlen($needle)) === 0;
+    }
+}
+if (!function_exists('str_ends_with')) {
+    function str_ends_with(string $haystack, string $needle): bool {
+        return $needle === '' || $needle === substr($haystack, -strlen($needle));
+    }
+}
+
 // ──────────────────────────────────────────────
 // Constants
 // ──────────────────────────────────────────────
@@ -114,33 +131,6 @@ const ALL_ZONES_INSERT_ERROR = 'ไม่สามารถเพิ่มข้
 const INACTIVE_SHEET_MAGAZINE_ERROR = 'เพิ่ม Magazine ไม่ได้ เนื่องจาก Shelf นี้ถูกปิดใช้งานโดยผู้ดูแลระบบ กรุณาเลือก Shelf ที่เปิดใช้งาน หรือติดต่อผู้ดูแลระบบให้เปิดใช้งาน Shelf ก่อน / Cannot add a Magazine because an administrator disabled this shelf. Pick an active shelf, or ask an administrator to enable it first.';
 const CODE_MAX_RUN_ERROR = 'ออกรหัส Number Code ใหม่ไม่ได้ เนื่องจากรหัสรันรวมของระบบในเดือนนี้ครบ ' . CODE_MAX_RUN . ' รายการแล้ว กรุณารอขึ้นเดือนใหม่ (รีเซ็ตเป็น 001 อัตโนมัติ) หรือติดต่อผู้ดูแลระบบ / Cannot generate a new Number Code because the system-wide monthly limit (' . CODE_MAX_RUN . ') has been reached. Please wait for the next month or contact an administrator.';
 const CODE_LOCK_BUSY_ERROR = 'ยังไม่ได้บันทึกรายการนี้ เนื่องจากระบบกำลังออก Number Code ให้ผู้ใช้งานอื่นอยู่ กรุณากดบันทึกอีกครั้ง / This record was not saved because the system is issuing a Number Code to another user. Please click Save again.';
-
-// Excel Batch Import Limits & UX Copy (What happened + Why + How to fix, Thai / English)
-const IMPORT_TEMPLATE_VERSION       = '1.0';
-const IMPORT_DATA_SHEET_TITLE       = 'AOI_Import_Template';
-const IMPORT_GUIDE_SHEET_TITLE      = 'วิธีใช้ (Guide)';
-const IMPORT_META_SHEET_TITLE       = '_meta';
-const IMPORT_MAX_FILE_BYTES         = 2097152;   // 2 MB max uploaded .xlsx file size
-const IMPORT_MAX_UNCOMPRESSED_BYTES = 10485760;  // 10 MB max total uncompressed XML inside .xlsx (zip-bomb guard)
-const IMPORT_MAX_ZIP_ENTRIES        = 100;       // max entries inside .xlsx archive
-const IMPORT_MAX_ROWS               = 999;       // max rows allowed per import template
-const IMPORT_DEFAULT_ROWS           = 50;        // default template row count
-const IMPORT_ROW_OPTIONS            = [25, 50, 100, 200];
-
-const IMPORT_CSRF_ERROR = 'ดำเนินการไม่สำเร็จ เนื่องจากเซสชันหมดอายุหรือโทเค็นความปลอดภัย (CSRF) ไม่ถูกต้อง กรุณารีเฟรชหน้าเว็บแล้วลองใหม่อีกครั้ง / Action refused because the security token (CSRF) is missing or invalid. Please refresh the page and try again.';
-const IMPORT_METHOD_ERROR = 'ไม่อนุญาตให้เรียกด้วยเมธอดนี้ เนื่องจากระบบรองรับเฉพาะคำขอแบบ POST เท่านั้น กรุณาส่งข้อมูลผ่านหน้าต่าง Import Station / Method not allowed (POST required). Please submit from the Import Station window.';
-const IMPORT_NO_FILE_ERROR = 'ไม่สามารถตรวจสอบไฟล์ได้ เนื่องจากยังไม่ได้เลือกไฟล์ Excel (.xlsx) กรุณาลากไฟล์มาวางหรือคลิกเลือกไฟล์แม่แบบก่อน / No file uploaded. Please select an Excel (.xlsx) template file first.';
-const IMPORT_FILE_TOO_LARGE_ERROR = 'ไม่สามารถอ่านไฟล์ได้ เนื่องจากไฟล์มีขนาดใหญ่เกินกำหนด (สูงสุดไม่เกิน 2 MB) กรุณาใช้ไฟล์แม่แบบจากระบบที่มีเฉพาะข้อมูลบอร์ด / File exceeds the 2 MB size limit. Please upload a standard AOI Import Template file.';
-const IMPORT_FILE_TYPE_ERROR = 'ไม่สามารถอ่านไฟล์ได้ เนื่องจากไฟล์ที่อัปโหลดไม่ใช่ไฟล์ Excel (.xlsx) ที่ถูกต้อง กรุณาดาวน์โหลดแม่แบบ .xlsx จากระบบแล้วบันทึกเป็นนามสกุล .xlsx เท่านั้น / Invalid file format: only genuine Excel (.xlsx) files are accepted. Please download the .xlsx template from this system.';
-const IMPORT_INVALID_FILE_ERROR = IMPORT_FILE_TYPE_ERROR;
-const IMPORT_XML_SECURITY_ERROR = 'ไม่สามารถอ่านไฟล์ได้ เนื่องจากพบโครงสร้าง XML ที่ไม่ปลอดภัยหรือผิดมาตรฐาน (เช่น DOCTYPE / ENTITY หรือไฟล์บีบอัดขนาดผิดปกติ) กรุณาดาวน์โหลดแม่แบบใหม่จากระบบ / File rejected due to unsafe or malformed XML structure (DOCTYPE/ENTITY or zip-bomb detected). Please download a fresh template from the system.';
-const IMPORT_NOT_TEMPLATE_ERROR = 'ไม่สามารถนำเข้าไฟล์นี้ได้ เนื่องจากไฟล์ไม่ใช่แม่แบบ Import ของระบบ AOI (ไม่พบชีตข้อมูล _meta หรือคอลัมน์หัวตารางไม่ตรง) กรุณาดาวน์โหลดแม่แบบจากปุ่ม "ดาวน์โหลดแม่แบบ Excel" แล้วกรอกข้อมูลในไฟล์นั้น / Cannot import this file because it is not a valid AOI Import Template (missing _meta sheet or header columns). Please download a template from this system.';
-const IMPORT_META_TAMPERED_ERROR = 'ไม่สามารถนำเข้าไฟล์นี้ได้ เนื่องจากข้อมูล Metadata (_meta) ของแม่แบบถูกแก้ไขหรือไม่สมบูรณ์ กรุณาดาวน์โหลดแม่แบบใหม่จากระบบโดยไม่แก้ไขชีตซ่อน / Cannot import this file because the template metadata (_meta) is invalid or was modified. Please download a fresh template without altering hidden sheets.';
-const IMPORT_TAMPERED_META_ERROR = IMPORT_META_TAMPERED_ERROR;
-const IMPORT_EMPTY_DATA_ERROR = 'ไม่พบข้อมูลบอร์ดใหม่ในไฟล์ เนื่องจากทุกแถวในแม่แบบยังว่างอยู่ กรุณากรอกข้อมูลอย่างน้อย 1 แถว (เริ่มจากแถวแรกสุด) แล้วอัปโหลดอีกครั้ง / No board records found in the file because all template rows are blank. Please fill in at least 1 row starting from the first row and upload again.';
-const IMPORT_EMPTY_ROWS_ERROR = IMPORT_EMPTY_DATA_ERROR;
-const IMPORT_TEMPLATE_EXPIRED_ERROR = 'แม่แบบนี้หมดอายุ เนื่องจากมีการบันทึกข้อมูลใหม่ในระบบแล้ว ทำให้รหัส Number Code เริ่มต้นในไฟล์ไม่ตรงกับลำดับปัจจุบันของระบบ กรุณาดาวน์โหลดแม่แบบใหม่แล้วนำข้อมูลไปวาง / This template has expired because new records were saved in the system. Please download a new template so Number Codes stay consecutive.';
-const IMPORT_SELECT_ZONE_SHEET_ERROR = 'ไม่สามารถสร้างหรือนำเข้าแม่แบบในมุมมองรวม (All Zones / All Size Magazine) ได้ เนื่องจากแม่แบบต้องผูกกับโซนและชีตปลายทางที่ชัดเจน กรุณาเลือกโซนและชีตที่เปิดใช้งานก่อน / Cannot generate or import a template for All Zones / All Sheets. Please select an active Zone and Sheet first.';
 
 // Data Backup & Restore (Data Time-Machine) configuration
 const BACKUP_SCHEMA_VERSION           = '1';
@@ -1135,12 +1125,15 @@ function validateBoardInput(array $input, bool $strictMode = false): array
 
     // Normalize "G+D" -> "GD" (Excel dropdown shows G+D; DB stores GD)
     $statusUpper = strtoupper($rawStatus);
-    $status = match ($statusUpper) {
-        'G+D', 'GD' => 'GD',
-        'G'         => 'G',
-        'D'         => 'D',
-        default     => $rawStatus,
-    };
+    if ($statusUpper === 'G+D' || $statusUpper === 'GD') {
+        $status = 'GD';
+    } elseif ($statusUpper === 'G') {
+        $status = 'G';
+    } elseif ($statusUpper === 'D') {
+        $status = 'D';
+    } else {
+        $status = $rawStatus;
+    }
 
     $noClass = in_array($pcs, OTHER_NO_CLASS, true);
     $defects = $rawDefects;
@@ -2158,23 +2151,16 @@ function db(bool $migrate = true): PDO
     static $pdo = null;
     if ($pdo !== null) return $pdo;
 
-    // Host/user/pass/port come from docker-compose.yml (shared MySQL container).
-    // The database NAME is deliberately NOT read from DB_NAME: compose sets that to
-    // another project's database (smt_machine_request) for every site in ./src.
-    // This project has its own database; override with AOI_DB_NAME if needed.
-    $host = getenv('DB_HOST') ?: 'db';
+    // XAMPP default configuration (localhost, user: root, password: '')
+    // Database name stays the same: Master_AoI
+    $host = getenv('DB_HOST') ?: 'localhost';
     $name = getenv('AOI_DB_NAME') ?: 'Master_AoI';
     if (!preg_match('/^[A-Za-z0-9_]{1,64}$/', $name)) {
         http_response_code(500);
         exit('Invalid database name');
     }
-    // Credentials only from the environment (docker-compose.yml sets them for the web service); no fallback in code
-    $user = getenv('DB_USER');
-    $pass = getenv('DB_PASS');
-    if (!is_string($user) || $user === '' || !is_string($pass)) {
-        http_response_code(500);
-        exit('ยังเชื่อมต่อฐานข้อมูลไม่ได้ เนื่องจากยังไม่ได้ตั้งค่าตัวแปร DB_USER / DB_PASS (โค้ดไม่มีรหัสผ่านสำรองแล้ว) กรุณาตั้งค่าตาม OFFLINE.md แล้วลองใหม่ / Database is not configured: set the DB_USER and DB_PASS environment variables (see OFFLINE.md).');
-    }
+    $user = getenv('DB_USER') !== false && getenv('DB_USER') !== '' ? getenv('DB_USER') : 'root';
+    $pass = getenv('DB_PASS') !== false ? getenv('DB_PASS') : '';
     $port = getenv('DB_PORT') ?: '3306';
 
     $dsn = "mysql:host=$host;port=$port;charset=utf8mb4";   // no dbname: created/selected below
@@ -2201,7 +2187,7 @@ function db(bool $migrate = true): PDO
 
     if ($pdo === null) {
         http_response_code(500);
-        exit('Database connection failed: ' . h($lastErr?->getMessage()));
+        exit('Database connection failed: ' . h($lastErr ? $lastErr->getMessage() : ''));
     }
 
     // Own database for this project (needs CREATE privilege, e.g. root in docker-compose)

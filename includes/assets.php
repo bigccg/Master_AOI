@@ -28,7 +28,6 @@ const CSS_FILES = [
     'components/topology-manager.css',      // after the glass popup: manager + admin.php build on it
     'components/backup-manager.css',        // monthly data backup & time-machine (administrators)
     'components/export-station.css',
-    'components/import-station.css',
 ];
 
 const JS_FILES = [
@@ -57,7 +56,6 @@ const JS_FILES = [
     'components/popups/delete-confirm.js',
     'components/popups/rack-insert-confirm.js',
     'components/export-station.js',
-    'components/import-station.js',
     'core/events.js',
     'core/spa-router.js',
     'main.js',
