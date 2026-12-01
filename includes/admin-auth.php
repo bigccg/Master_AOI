@@ -200,9 +200,9 @@ function adminStatus(): string
         return 'none';
     }
 
-    // Mode: ip_or_password -> IP auto-login if client IP is in allowed_ips
+    // Mode: ip_or_password -> IP auto-login if client IP is in allowed_ips (unless signed out in this session)
     if ($mode === 'ip_or_password' && $ipAllowed) {
-        return 'ok';
+        return empty($_SESSION['aoi_admin_ip_signed_out']) ? 'ok' : 'none';
     }
 
     $s = $_SESSION['aoi_admin'] ?? null;
@@ -225,6 +225,17 @@ function isAdmin(): bool
     return adminStatus() === 'ok';
 }
 
+/** Public-safe admin auth state for frontend UI (never reveals allowed_ips or passwords) */
+function adminAuthMeta(): array
+{
+    $cfg = adminConfig();
+    return [
+        'mode'          => $cfg['mode'],
+        'ip_allowed'    => isClientIpAllowed(),
+        'ip_signed_out' => !empty($_SESSION['aoi_admin_ip_signed_out']),
+    ];
+}
+
 /** Client address used for IP matching and sign-in throttle */
 function clientIp(): string
 {
@@ -241,11 +252,13 @@ function requireAdminJson(): void
     if ($status === 'ok') {
         return;
     }
-    [$code, $message] = match ($status) {
-        'unconfigured' => [503, ADMIN_NOT_CONFIGURED_ERROR],
-        'expired'      => [401, ADMIN_SESSION_EXPIRED_ERROR],
-        default        => [401, ADMIN_SIGN_IN_REQUIRED_ERROR],
-    };
+    if ($status === 'unconfigured') {
+        [$code, $message] = [503, ADMIN_NOT_CONFIGURED_ERROR];
+    } elseif ($status === 'expired') {
+        [$code, $message] = [401, ADMIN_SESSION_EXPIRED_ERROR];
+    } else {
+        [$code, $message] = [401, ADMIN_SIGN_IN_REQUIRED_ERROR];
+    }
     http_response_code($code);
     echo json_encode(['success' => false, 'errors' => [$message], 'auth' => $status], JSON_UNESCAPED_UNICODE);
     exit;

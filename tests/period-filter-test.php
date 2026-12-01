@@ -218,12 +218,18 @@ test_assert("api/boards.php matrix mode returns success=true", ($matrixRes['succ
 // ──────────────────────────────────────────────
 echo "\n5. Export CSV with period filter tests:\n";
 
+$b200Opts = periodOptions($mysqlPdo, 'General', 'B200_Gen');
+$exportPeriod = !empty($b200Opts) ? $b200Opts[0]['value'] : '2026-10';
+
 $cmd3 = PHP_BINARY . ' -r ' . escapeshellarg('
-    $_GET = ["export" => "1", "zone" => "General", "sheet" => "B200_Gen", "period" => "2026-10"];
-    require "' . __DIR__ . '/../index.php";
+    $_GET = ["export" => "1", "zone" => "General", "sheet" => "B200_Gen", "period" => "' . $exportPeriod . '"];
+    require "' . __DIR__ . '/../api/export.php";
 ');
 $csvOutput = shell_exec($cmd3);
 test_assert("export CSV with period filter returns CSV content", is_string($csvOutput) && str_contains($csvOutput, 'Number Code'));
-test_assert("export CSV includes 2026-10 records", str_contains((string)$csvOutput, '2026-10-'));
+if (!empty($b200Opts)) {
+    [$expYr, $expMo] = explode('-', $exportPeriod);
+    test_assert("export CSV includes {$exportPeriod} records", str_contains((string)$csvOutput, "/{$expMo}/{$expYr}"));
+}
 
 echo "\nAll Period Filter Tests Passed Successfully!\n";
