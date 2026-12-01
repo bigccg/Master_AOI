@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "astro dev --port 4321",
     "build": "astro build",
-    "deploy": "astro build && mkdir -p ../_astro && cp -r ../dist/* ../ && find ../_astro -type f -mtime +14 -delete",
+    "deploy": "astro build && mkdir -p ../_astro && cp -r ../dist/* ../ && rm -f ../content-assets.mjs ../content-modules.mjs && find ../_astro -type f -mtime +14 -delete",
     "preview": "astro preview",
     "test": "vitest run",
     "lint": "eslint .",

@@ -1,8 +1,0 @@
-/**
- * AOI Program Tracker - KPI Cards
- * Display-only cards (no click-to-filter). Base look comes from theme/hyprland.css.
- */
-
-.prog-kpi-card {
-  user-select: none;
-}

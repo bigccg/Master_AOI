@@ -621,8 +621,12 @@ try {
 
     if ($up) {
         [$status, $html] = http('GET', '/?zone=General&sheet=B200_Gen');
-        $csrf = preg_match('/window\.csrfToken = "([0-9a-f]+)"/', $html, $m) ? $m[1] : '';
-        check('GET index.php (General / B200_Gen): 200 + CSRF token', $status === 200 && $csrf !== '', "status=$status");
+        check('GET / (Astro shell): 200', $status === 200 && str_contains($html, '<astro-island'), "status=$status");
+
+        [$status, $body] = http('GET', '/api/bootstrap.php');
+        $boot = json_decode($body, true) ?? [];
+        $csrf = (string)($boot['csrf'] ?? '');
+        check('GET api/bootstrap.php: 200 + CSRF token', $status === 200 && $csrf !== '', "status=$status");
 
         $form = static fn(array $over = []): array => array_merge([
             'csrf' => $csrf, 'action' => 'save', 'id' => '0', 'code' => '', 'zone' => 'General', 'sheet' => 'B200_Gen',
@@ -646,21 +650,21 @@ try {
         }
         check('(ฉ) ไม่มีแถวใหม่จากโซนว่าง / nothing saved for empty zones', rowCount($web) === 1);
 
-        preg_match("/const EMPTY_ZONE_INSERT_MSG = '([^']+)'/", (string)file_get_contents("$root/assets/js/core/messages.js"), $m);
-        check('(ฉ) ข้อความฝั่ง JS (กดเพิ่มในโซนว่าง) ตรงกับ PHP / JS copy matches PHP', ($m[1] ?? '') === EMPTY_ZONE_INSERT_ERROR);
+        preg_match("/EMPTY_ZONE:\s*'([^']+)'/", (string)file_get_contents("$root/frontend/src/utility/topologyHelpers.ts"), $m);
+        check('(ฉ) ข้อความฝั่ง JS/TS (กดเพิ่มในโซนว่าง) ตรงกับ PHP / TS copy matches PHP', ($m[1] ?? '') === EMPTY_ZONE_INSERT_ERROR);
 
-        [$status, $html] = http('GET', '/?zone=AIXZ');
-        check('(ฉ) หน้าโซน AIXZ (ยังไม่มีชีต) เปิดได้ / empty-zone page renders',
-            $status === 200 && str_contains($html, 'window.initialZone = "AIXZ"'), "status=$status");
+        [$status, $body] = http('GET', '/api/sheet_data.php?zone=AIXZ');
+        $aixz = json_decode($body, true) ?? [];
+        check('(ฉ) API โซน AIXZ (ยังไม่มีชีต) เปิดได้ / empty-zone API resolves',
+            $status === 200 && ($aixz['data']['zone'] ?? '') === 'AIXZ' && ($aixz['data']['has_sheets'] ?? null) === false, "status=$status");
 
-        [$status] = http('POST', '/?zone=General&sheet=B200_Gen', $form(['shelf' => 'B2']));
-        check('(ฉ) index.php (ไม่ใช้ AJAX) บันทึก General ได้: 302 / non-AJAX save redirects', $status === 302 && rowCount($web) === 2, "status=$status");
-        [, $html] = http('GET', '/?zone=General&sheet=B200_Gen');
-        check('(ฉ) หลัง redirect แสดงข้อความบันทึกสำเร็จ / flash shown after redirect',
-            str_contains($html, 'บันทึกข้อมูลลงโซน General · ชีต B200_Gen เรียบร้อยแล้ว'));
-        [$status, $html] = http('POST', '/?zone=AIXZ', $form(['zone' => 'AIXZ', 'sheet' => '']));
-        check('(ฉ) index.php (ไม่ใช้ AJAX) โซนว่าง: แสดง EMPTY_ZONE_INSERT_ERROR / non-AJAX empty zone shows the error',
-            $status === 200 && str_contains($html, h(EMPTY_ZONE_INSERT_ERROR)) && rowCount($web) === 2, "status=$status");
+        [$status] = http('GET', '/index.php?zone=General&sheet=B200_Gen');
+        check('(ฉ) index.php เดิม redirect ไป index.html: 302 / legacy shim redirects', $status === 302, "status=$status");
+
+        [$status, $body] = http('POST', '/api/save.php', $form(['shelf' => 'B2']));
+        $jsonB2 = json_decode($body, true) ?? [];
+        check('(ฉ) api/save.php บันทึก General แถวที่ 2 ได้: 200 / second save succeeds',
+            $status === 200 && ($jsonB2['success'] ?? null) === true && rowCount($web) === 2, "status=$status $body");
 
         $holder = connect();
         $locked = (int)$holder->query("SELECT GET_LOCK('aoi_board_number_code', 10)")->fetchColumn() === 1;
@@ -668,9 +672,6 @@ try {
         $json = json_decode($body, true) ?? [];
         check('(ง) api/save.php ขณะ lock ไม่ว่าง: 503 + success=false + CODE_LOCK_BUSY_ERROR',
             $locked && $status === 503 && ($json['success'] ?? null) === false && ($json['errors'] ?? []) === [CODE_LOCK_BUSY_ERROR], "status=$status $body");
-        [$status, $html] = http('POST', '/?zone=General&sheet=B200_Gen', $form(['shelf' => 'B3']));
-        check('(ง) index.php (ไม่ใช้ AJAX) ขณะ lock ไม่ว่าง: แสดง CODE_LOCK_BUSY_ERROR',
-            $status === 200 && str_contains($html, h(CODE_LOCK_BUSY_ERROR)), "status=$status");
         check('(ง) ไม่มีแถวใหม่ระหว่าง lock ไม่ว่าง / nothing saved while the lock was busy', rowCount($web) === 2);
         $holder->query("SELECT RELEASE_LOCK('aoi_board_number_code')");
         [$status, $body] = http('POST', '/api/save.php', $form(['shelf' => 'B3']));

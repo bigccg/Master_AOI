@@ -1,14 +1,40 @@
-# Apache 2.4: keeps the non-public files of this project off the web.
-# php:8.2-apache serves /var/www/ with "AllowOverride All"; mod_rewrite is not enabled, so nothing here needs it.
-# The PHP built-in server (start-offline.sh) ignores .htaccess: index.php blocks the same paths in its router.
-# Folders with server-side code only (config/ includes/ components/ tests/ scripts/ docs/) have their own .htaccess.
+DirectoryIndex index.html index.php
 
 Options -Indexes
 
-# Dot files and dot folders: .git/, .htaccess, .env, editor swap files ...
+# ---- Never served: dotfiles, Node manifests, backups, dumps, docs, scripts -----
 RedirectMatch 404 /\.
+<If "%{REQUEST_URI} =~ m#/\.#">
+    Require all denied
+</If>
 
-# Archives, backups, dumps, logs, docs and shell scripts that end up in the folder are never served
-<FilesMatch "\.(zip|tar|t?gz|7z|rar|bak|old|orig|swp|tmp|log|sql|sqlite|md|sh|bat|dist)$">
+<FilesMatch "(^package(-lock)?\.json$|^tsconfig\.json$|\.(zip|tar|t?gz|7z|rar|bak|old|orig|swp|tmp|log|sql|sqlite|md|sh|bat|dist)$)">
     Require all denied
 </FilesMatch>
+
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+
+    # 1. Do not rewrite direct PHP scripts or /api/* requests
+    RewriteCond %{REQUEST_URI} \.php$ [NC,OR]
+    RewriteCond %{REQUEST_URI} ^.*/api/ [NC]
+    RewriteRule .* - [L]
+
+    # 2. Serve actual files, directories, or static assets directly
+    RewriteCond %{REQUEST_FILENAME} -f [OR]
+    RewriteCond %{REQUEST_FILENAME} -d
+    RewriteRule .* - [L]
+
+    # 3. Clean URLs for Astro static HTML routes (e.g., /programs -> programs.html)
+    RewriteCond %{DOCUMENT_ROOT}%{REQUEST_URI}.html -f
+    RewriteRule ^(.*)$ $1.html [L]
+</IfModule>
+
+<IfModule mod_headers.c>
+    <FilesMatch "\.html$">
+        Header set Cache-Control "no-cache"
+    </FilesMatch>
+    <If "%{REQUEST_URI} =~ m#/_astro/#">
+        Header set Cache-Control "public, max-age=31536000, immutable"
+    </If>
+</IfModule>

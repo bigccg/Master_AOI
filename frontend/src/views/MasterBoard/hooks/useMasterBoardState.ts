@@ -66,7 +66,12 @@ export function useMasterBoardState(isModalOpen = false) {
   }, [searchParams, topology, normalizeZone, resolveSheetInZone]);
 
   const updateParams = useCallback(
-    (patch: Partial<MasterBoardFilterState & { edit?: string | null }>, resetPage = false) => {
+    (
+      patch: Partial<
+        MasterBoardFilterState & { edit?: string | null; manage?: string | null }
+      >,
+      resetPage = false,
+    ) => {
       setSearchParams(
         (prev) => {
           const next = new URLSearchParams(prev);
@@ -212,6 +217,8 @@ export function useMasterBoardState(isModalOpen = false) {
     return Number.isFinite(raw) && raw > 0 ? Math.floor(raw) : null;
   }, [searchParams]);
 
+  const manageParam = searchParams.get('manage') === '1';
+
   return {
     filters,
     updateParams,
@@ -226,5 +233,6 @@ export function useMasterBoardState(isModalOpen = false) {
     syncNow,
     reloadAll,
     editParamId,
+    manageParam,
   };
 }

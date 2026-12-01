@@ -54,6 +54,7 @@ const MasterBoardPage: React.FC = () => {
     syncNow,
     reloadAll,
     editParamId,
+    manageParam,
   } = useMasterBoardState(anyModalOpen);
 
   useEffect(() => {
@@ -62,6 +63,13 @@ const MasterBoardPage: React.FC = () => {
       updateParams({ edit: null });
     }
   }, [editParamId, updateParams]);
+
+  useEffect(() => {
+    if (manageParam && isAdmin) {
+      setTopologyOpen(true);
+      updateParams({ manage: null });
+    }
+  }, [manageParam, isAdmin, updateParams]);
 
   const allZones = isAllZones(filters.zone);
   const blockedReason = insertBlockedReason(filters.zone, filters.sheet);
