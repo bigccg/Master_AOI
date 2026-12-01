@@ -48,19 +48,20 @@
 2. **Offline-First Assets**:
    - ฟอนต์ภาษาอังกฤษและไทย (`Inter Variable`, `Prompt`, `JetBrains Mono`, `Luckiest Guy`, `Bangers`) ต้องโหลดจากไฟล์ local/npm bundle เท่านั้น (ย้าย `Prompt` + `JetBrains Mono` จาก `assets/fonts/` มา bundle ในโปรเจกต์เพื่อไม่ให้ภาษาไทยตกเป็น system fallback)
 3. **Subpath & Relative Resolution**:
-   - XAMPP อาจเสิร์ฟโปรเจกต์ที่ `http://localhost/aoi-web-php/` หรือ `http://localhost/` ดังนั้น Astro static build ใช้ `build: { format: 'file' }` เพื่อสร้าง `index.html`, `programs.html`, `admin.html` ที่ระดับ root เดียวกันกับ `api/` ทำให้ลิงก์หน้าและเรียก `api/*.php` แบบ relative ได้จากทุก subpath
+   - XAMPP อาจเสิร์ฟโปรเจกต์ที่ `http://localhost/aoi-web-php/` หรือ `http://localhost/` ดังนั้น Astro static build (ตามแบบอย่าง `smt_machine_request`) ใช้ `build: { format: 'file', assetsPrefix: '.' }` + `vite.build.modulePreload: false` + `experimental.renderBuiltUrl` เพื่อสร้าง `index.html`, `programs.html`, `admin.html` และ `_astro/*` ให้เรียกแบบ relative ได้จากทุก subpath และทำงานได้แม้ไม่มี `mod_rewrite`
 4. **Web Exposure Security**:
-   - `.htaccess` ต้องปฏิเสธการเข้าถึง `src/`, `dist/`, `node_modules/`, `package.json`, `package-lock.json`, `astro.config.*`, `tsconfig*.json`, `eslint.config.*` เพิ่มเติมจาก `config/`, `includes/`, `docs/`, `scripts/`, `tests/` และไฟล์ dotfiles/backup
+   - `.htaccess` ระดับ root ใช้ `DirectoryIndex index.html index.php` และปฏิเสธ dotfiles, `.sql`, รวมถึงไฟล์ root config (`package.json`, `package-lock.json`, `dist/`), ขณะที่ `frontend/.htaccess` ใช้ `Require all denied` (เช่นเดียวกับ `config/`, `includes/`, `docs/`, `scripts/`, `tests/`)
 
 ---
 
 ## 4. Approaches Considered & Decision
 
-1. **Approach 1 (Selected): Astro Static Multi-Page (`output: 'static'`) + React Islands + PHP JSON APIs**
-   - Astro build หน้า static HTML แยกตาม entry point (`index.html`, `programs.html`, `admin.html`) โดยแต่ละหน้า mount React tree หลัก (`client:only="react"`) ที่หุ้มด้วย `LayoutDrawer` แบบ `smf-vite-template-v2-main` และสื่อสารกับ PHP `api/*.php`
-   - **Why selected:** ตรงตามข้อกำหนดใช้ Astro เป็นตัวกลาง, ไม่ต้องรัน Node.js ใน XAMPP production, ไม่ต้องพึ่ง `mod_rewrite`, รองรับ subpath ใดก็ได้ของ XAMPP, และใช้ PHP backend เดิมที่ผ่านการทดสอบแล้วได้เต็มที่
-2. **Approach 2 (Not Selected): Astro Single HTML Shell + React Router SPA**
-   - ไม่เลือกเพราะใช้ Astro แทบไม่ต่างจาก Vite เปล่า และ clean path sub-routes ต้องพึ่ง `mod_rewrite` บน Apache หรือถอยไปใช้ hash/query routes
+1. **Approach 1 (Selected): Astro Static Multi-Page (`output: 'static'`) + Hybrid React Router (`SmfApp`) + PHP JSON APIs**
+   - จัดโครงสร้างโปรเจกต์ตามแบบอย่าง `/home/fujikura/my-php-app/src/smt_machine_request/`: โค้ด Astro + React ทั้งหมดอยู่ใน `frontend/` และ build ออกมาเป็น static HTML แยกตามหน้าจริง (`index.html`, `programs.html`, `admin.html`) วางที่ root คู่กับ `api/*.php`
+   - ภายในแต่ละไฟล์ `.html` mount `SmfApp` (`client:only="react"`) ที่หุ้มด้วย `LayoutDrawer` + `BrowserRouter` (`APP_BASE`) เพื่อให้การเข้า/รีเฟรชหน้าใดๆ บน Apache ทำงานได้ตรงๆ โดยไม่ต้องใช้ `mod_rewrite` ขณะที่การคลิกสลับหน้าภายในแอปทำงานแบบ zero-reload
+   - **Why selected:** ตรงตามข้อกำหนดใช้ Astro เป็นตัวกลาง, สอดคล้องกับมาตรฐานของทีมใน `smt_machine_request`, ไม่ต้องรัน Node.js ใน XAMPP production, รองรับ subpath ใดก็ได้ของ XAMPP, และใช้ PHP backend เดิมได้เต็มที่
+2. **Approach 2 (Not Selected): Astro Single HTML Shell Only**
+   - ไม่เลือกเพราะการกด F5 บน path ย่อยแบบ `/programs` บน Apache จะต้องพึ่ง `mod_rewrite` เสมอ
 3. **Approach 3 (Rejected): Astro SSR (`output: 'server'`) ด้วย Node.js**
    - ตัดออกเพราะต้องดูแล Node server คู่กับ XAMPP ตลอดเวลา และซ้ำซ้อนกับ PHP API เดิม (`GET_LOCK`, `xlsx-writer`, `admin-auth`, `backup-manager`)
 
@@ -72,128 +73,91 @@
 
 ```text
 Browser (Offline)
-  ├── Static HTML/JS/CSS served by XAMPP Apache
-  │     └── index.html / programs.html / admin.html  (built by Astro -> dist/ synced to root)
-  │           └── React 19 + TS App (LayoutDrawer + ThemeProvider + MUI X + Axios + SweetAlert2)
+  ├── Static HTML/JS/CSS served by XAMPP Apache (DirectoryIndex index.html index.php)
+  │     └── index.html / programs.html / admin.html  (built by frontend/ -> dist/ copied to root)
+  │           └── React 19 + TS App (SmfApp -> LayoutDrawer + ThemeProvider + MUI X + Axios + SweetAlert2)
   │
-  └── XHR / Fetch / Download (Relative URL: ./api/*.php, withCredentials: true)
+  └── XHR / Fetch / Download (appUrl('api/*.php'), credentials: same-origin)
         └── XAMPP Apache + PHP 7.x+ (api/*.php + config/database.php + includes/*.php)
               └── MySQL (Master_AoI)
 ```
 
-- **Development Mode (`npm run dev`)**: นักพัฒนาเปิด XAMPP (Apache + MySQL) และรัน `npm run dev` (Astro dev server) โดยตั้ง Vite `server.proxy` ส่ง `/api` ไปยัง `http://localhost/aoi-web-php/api` (ตั้งค่าปลายทางได้ผ่าน `PUBLIC_API_PROXY_TARGET` / `.env.development` โดยมีค่า default เป็น `http://localhost/aoi-web-php`) พร้อมส่งต่อ cookie เพื่อให้ PHP Session และ CSRF ทำงานได้ระหว่าง dev
-- **Production Build Mode (`npm run build`)**:
-  - รัน `astro check && astro build && node scripts/sync-dist-to-root.mjs`
-  - **Builder Call:** ไม่ตั้ง `outDir: '.'` โดยตรงเพราะ Astro จะล้าง `outDir` ก่อน build ซึ่งเสี่ยงลบ `api/`, `config/`, `includes/` จึงให้ Astro build ลง `dist/` แล้วสคริปต์ `scripts/sync-dist-to-root.mjs` ทำหน้าที่ลบเฉพาะ `_astro/` และไฟล์ static HTML เก่าที่ root (`index.html`, `programs.html`, `admin.html`) แล้วคัดลอกผลลัพธ์จาก `dist/` มาวางที่ root เพื่อเปิดใช้งานบน XAMPP ได้ทันที
+- **Development Mode (`npm run dev`)**: นักพัฒนาเปิด XAMPP (Apache + MySQL) และรัน `npm run dev` (`npm --prefix frontend run dev` ที่ `localhost:4321`) โดยตั้ง Vite `server.proxy` ส่ง `/api` ไปยัง `http://localhost/aoi-web-php/api` (ตั้งค่าผ่าน `PUBLIC_API_PROXY_TARGET` / default `http://localhost/aoi-web-php`) พร้อม `cookiePathRewrite` เพื่อให้ PHP Session และ CSRF ทำงานได้ระหว่าง dev
+- **Production Build & Deploy (`npm run deploy`)**:
+  - ตามแบบอย่าง `smt_machine_request`: `frontend/` build ลง `../dist/` ด้วย `astro build` (`astro@5.18.2`, `@astrojs/react`, `@tailwindcss/vite`, ปิด `ASTRO_TELEMETRY_DISABLED=1` และ `devToolbar: { enabled: false }` สำหรับออฟไลน์) จากนั้นคัดลอก `../dist/*` มายัง root (`../`) โดยเก็บไฟล์ `_astro/` เก่าไว้สูงสุด 14 วันเพื่อให้แท็บที่เปิดค้างอยู่ก่อน deploy ไม่พัง
 
-### 5.2 Folder Structure (Adapted from `smf-vite-template-v2-main` for Astro)
+### 5.2 Folder Structure (Combining `smt_machine_request` Astro Bridge + `smf-vite-template-v2-main` UI/Structure)
 
-> **Builder Call:** ใน Astro โฟลเดอร์ `src/pages/` ถูกสงวนไว้สำหรับ Astro file-based routing (`.astro`) จึงวาง React feature pages ตามโครงสร้าง `<Feature>/main/Page.tsx` ของแม่แบบไว้ใน `src/views/` แทน และใช้ `<a href="./...">` (หรือ navigation helper) ใน `LayoutDrawer` แทน `react-router-dom` เพื่อให้เข้ากับการ build แบบ multi-page ของ Astro
+> **Builder Call:** ใช้ `frontend/` แยกจากฝั่ง PHP root ตามแบบอย่าง `smt_machine_request` โดยมี root `package.json` เป็นตัวส่งต่อคำสั่ง `dev` / `build` / `deploy` และวาง React feature pages (`<Feature>/main/Page.tsx`) ใน `frontend/src/views/` (ใช้ `frontend/src/pages/` สำหรับ `.astro` entry pages)
 
 ```text
 aoi-web-php/
-├── astro.config.mjs                # Astro static, @astrojs/react, @tailwindcss/vite, build.format='file'
-├── package.json                    # Astro + React 19 + TS + Tailwind 4 + DaisyUI 5 + MUI 7 + DataGrid 8 + Axios + Swal2 + Motion
-├── tsconfig.json                   # strict TypeScript + @/* -> src/* alias
-├── eslint.config.js                # ESLint + TypeScript ESLint + React Hooks
-├── .htaccess                       # Deny src/, dist/, node_modules/, build configs, config/, includes/, docs/, scripts/, tests/
-├── public/
-│   ├── favicon.ico
-│   ├── favicon.png
-│   └── icons/                      # Migrated from assets/icons/ + Fuji logo assets for Drawer/AppBar
-├── scripts/
-│   ├── sync-dist-to-root.mjs       # Safe copy dist/ -> root (HTML, _astro/, public assets) & clean stale _astro chunks
-│   └── ...                         # Existing PHP CLI scripts
-├── src/
-│   ├── layouts/
-│   │   └── BaseLayout.astro        # HTML shell, offline fonts, favicons, title, <slot />
-│   ├── pages/                      # Astro entry routes (output as root *.html)
-│   │   ├── index.astro             # Mounts MasterBoardView (client:only="react")
-│   │   ├── programs.astro          # Mounts ProgramsView (client:only="react")
-│   │   └── admin.astro             # Mounts AdminView (client:only="react")
-│   ├── index.css                   # Tailwind v4 + @plugin "daisyui" + custom themes (calm-day, Dark-Purple, custom) + local Prompt/JetBrains Mono @font-face
-│   ├── themeUtils.ts               # Copied/adapted from template: converts DaisyUI CSS vars (oklch -> hex) for MUI ThemeProvider
-│   ├── routes/
-│   │   └── config.ts               # AOI multi-page route metadata (index.html, programs.html, admin.html) for Drawer & SearchBar
-│   ├── Layout/
-│   │   └── LayoutDrawer/           # Adopted from smf-vite-template-v2-main
-│   │       ├── Layout.Drawer.tsx   # Main shell: AppProviders (MUI Theme + next-themes + AppBootstrapContext) + Drawer + AppBar + content slot
-│   │       ├── AppBar.tsx          # Centered LogoText title, SearchBar, LiveClock, LiveSyncBadge, Admin badge/actions, ThemeSwitcher
-│   │       ├── Drawer.tsx          # Collapsible left sidebar with Motion animations
-│   │       ├── Drawer.Config/
-│   │       │   ├── DrawerHeader.tsx
-│   │       │   ├── DrawerMenu.tsx  # Navigation to Master Board, AOI Programs, Admin/Management
-│   │       │   └── DrawerFooter.tsx
-│   │       ├── Components/         # DrawerMenuGroup, DrawerMenuFlat, LogoText, SearchBar (multi-page href nav)
-│   │       └── assets/             # FujiLogo / Drawer icons from template
-│   ├── components/                 # Shared UI components (matching template style)
-│   │   ├── Loading.tsx
-│   │   ├── Theme/
-│   │   │   ├── ThemeSwitcher.tsx
-│   │   │   └── type.ts
-│   │   ├── common/
-│   │   │   ├── KpiCard.tsx
-│   │   │   ├── StatusBadge.tsx
-│   │   │   ├── LiveClock.tsx
-│   │   │   ├── LiveSyncBadge.tsx
-│   │   │   └── AdminLoginModal.tsx
-│   │   └── AppShell.tsx            # Wraps page content with ThemeProvider_mui + next-themes + BootstrapContext + LayoutDrawer
-│   ├── views/                      # Feature pages following <Feature>/main/Page.tsx convention
-│   │   ├── MasterBoard/
-│   │   │   ├── main/Page.tsx
-│   │   │   ├── components/
-│   │   │   │   ├── ZoneShelfSelector.tsx
-│   │   │   │   ├── MasterKpiRow.tsx
-│   │   │   │   ├── BoardFilterBar.tsx
-│   │   │   │   ├── BoardDataGrid.tsx        # MUI X DataGrid server-side pagination/sorting
-│   │   │   │   ├── DefectMatrixSection.tsx  # Single-zone & All-Zones grouped Defect Matrix
-│   │   │   │   ├── RackMapSection.tsx       # 50-shelf Magazine grids, pager, Add Magazine confirm
-│   │   │   │   ├── BoardFormModal.tsx       # Add/Edit/Delete board + Defect panel (D / GD)
-│   │   │   │   ├── ExportStationModal.tsx   # Multi-zone/sheet/period preview & XLSX/CSV download
-│   │   │   │   ├── TopologyManagerModal.tsx # Admin Zone & Sheet CRUD + drag/button reorder
-│   │   │   │   └── BackupManagerModal.tsx   # Admin Time-Machine snapshots, diff, restore, upload
-│   │   │   └── hooks/
-│   │   │       └── useMasterBoardState.ts   # URL query sync, fetch coordination, live sync
-│   │   ├── Programs/
-│   │   │   ├── main/Page.tsx
-│   │   │   ├── components/
-│   │   │   │   ├── ProgramKpiRow.tsx
-│   │   │   │   ├── ProgramCommandBar.tsx    # Search, filters, saved view pills, active chips, density, page size, CSV export
-│   │   │   │   ├── StageGuideCard.tsx
-│   │   │   │   ├── ProgramsTable.tsx        # Sticky Product column + interactive 4-Stage Stepper + context menu + keyboard 1-4/Space/Enter
-│   │   │   │   ├── OperatorModal.tsx        # Assign/switch/add/delete operator
-│   │   │   │   ├── RemarkModal.tsx          # Replace native prompt() with clean DaisyUI/MUI modal
-│   │   │   │   └── UndoToast.tsx            # Timed progress toast + Ctrl+Z audit revert
-│   │   │   └── hooks/
-│   │   │       └── useProgramsState.ts
-│   │   └── Admin/
-│   │       └── main/Page.tsx                # Dedicated Admin sign-in/sign-out & setup instructions
-│   ├── context/
-│   │   └── BootstrapContext.tsx             # Holds csrfToken, isAdmin, adminConfigured, topology, constants, refreshBootstrap()
-│   ├── hooks/
-│   │   └── useLiveSync.ts                   # 20s polling + visibilitychange + user-busy guard (paused when modal/input focused)
-│   ├── types/
-│   │   ├── bootstrap.ts
-│   │   ├── topology.ts
-│   │   ├── board.ts
-│   │   ├── program.ts
-│   │   └── backup.ts
-│   └── utility/                             # Adopted from smf-vite-template-v2-main
-│       ├── Service/API/
-│       │   ├── apiClient.ts                 # Axios instance (relative base, withCredentials: true, CSRF + error normalization)
-│       │   ├── bootstrapApi.ts
-│       │   ├── boardsApi.ts
-│       │   ├── programsApi.ts
-│       │   ├── adminApi.ts
-│       │   ├── topologyApi.ts
-│       │   ├── backupApi.ts
-│       │   └── exportApi.ts
-│       └── Sweet_alert/                     # Template SweetAlert2 helpers adapted for AOI Thai/English confirmations & errors
-├── api/                            # Existing PHP endpoints + api/bootstrap.php + api/export.php (import_*.php removed)
-├── config/                         # Unchanged DB + Admin configs (PHP 7.x-compatible)
-├── includes/                       # Shared PHP domain helpers (import-*.php, xlsx-reader.php, legacy page helpers removed)
+├── package.json                          # Delegates dev/build/deploy/preview to npm --prefix frontend run ...
+├── .htaccess                             # DirectoryIndex index.html index.php, deny dotfiles/.sql/package*.json, Cache-Control
+├── index.php / programs.php / admin.php  # Legacy 5-line 302 redirect shims -> index.html / programs.html / admin.html
+├── index.html / programs.html / admin.html  # Deployed Astro static entry pages
+├── _astro/                               # Deployed Astro/Vite hashed JS/CSS/font bundles
+├── api/                                  # PHP 7.x+ JSON/download endpoints + api/bootstrap.php + api/export.php
+├── config/                               # DB + Admin configs (protected by .htaccess)
+├── includes/                             # Shared PHP domain helpers (import-*.php, xlsx-reader.php, legacy page helpers removed)
 ├── docs/
-└── tests/
+├── tests/
+└── frontend/                             # Astro + React + TypeScript workspace (protected by frontend/.htaccess)
+    ├── .htaccess                         # Require all denied
+    ├── astro.config.mjs                  # Astro 5 static, format='file', assetsPrefix='.', renderBuiltUrl, proxy
+    ├── package.json                      # Astro 5 + React 19 + TS + Tailwind 4 + DaisyUI 5 + MUI 7 + DataGrid 8 + Router 7 + Axios + Swal2 + Motion
+    ├── tsconfig.json                     # strict + @/* -> src/*
+    ├── eslint.config.js
+    ├── public/
+    │   ├── favicon.ico
+    │   ├── favicon.png
+    │   └── icons/                        # Migrated from assets/icons/ + Fuji logo assets
+    └── src/
+        ├── layouts/
+        │   └── SmfLayout.astro           # HTML shell + curtain boot loader + <SmfApp client:only="react" />
+        ├── pages/                        # Astro routes -> index.html, programs.html, admin.html
+        │   ├── index.astro
+        │   ├── programs.astro
+        │   └── admin.astro
+        ├── index.css                     # Tailwind v4 + @plugin "daisyui" + calm-day/Dark-Purple/custom themes + local Prompt/JetBrains Mono @font-face
+        ├── themeUtils.ts                 # From template: DaisyUI CSS vars -> MUI palette Hex sync
+        ├── routes/
+        │   └── config.tsx                # AOI routes (index.html, programs.html, admin.html) + Sidebar groups
+        ├── Layout/
+        │   └── LayoutDrawer/             # From template + smt_machine_request Drawer.css (adapted to DaisyUI v5 vars)
+        │       ├── Layout.Drawer.tsx     # AppProviders (ThemeProvider + MUI Theme + BootstrapContext + BrowserRouter) + Drawer + AppBar
+        │       ├── AppBar.tsx            # Centered LogoText title, SearchBar, LiveClock, LiveSyncBadge, Admin badge/actions, ThemeSwitcher
+        │       ├── Drawer.tsx
+        │       ├── Drawer.css            # Clip-path smooth drawer transitions using DaisyUI v5 vars (--color-base-300, --color-primary)
+        │       ├── Drawer.Config/        # DrawerHeader, DrawerMenu, DrawerFooter
+        │       ├── Components/           # DrawerMenuGroup, DrawerMenuFlat, LogoText, SearchBar
+        │       └── assets/
+        ├── components/
+        │   ├── SmfApp.tsx                # React Router shell + PageTransition curtain + Suspense
+        │   ├── Loading.tsx
+        │   ├── PageTransition.tsx
+        │   ├── Theme/
+        │   │   ├── ThemeSwitcher.tsx
+        │   │   └── type.ts
+        │   └── common/                   # KpiCard, StatusBadge, LiveClock, LiveSyncBadge, AdminLoginModal
+        ├── views/                        # Feature pages (<Feature>/main/Page.tsx convention)
+        │   ├── MasterBoard/
+        │   │   ├── main/Page.tsx
+        │   │   ├── components/           # ZoneShelfSelector, MasterKpiRow, BoardFilterBar, BoardDataGrid (MUI X DataGrid), DefectMatrixSection, RackMapSection, BoardFormModal, ExportStationModal, TopologyManagerModal, BackupManagerModal
+        │   │   └── hooks/useMasterBoardState.ts
+        │   ├── Programs/
+        │   │   ├── main/Page.tsx
+        │   │   ├── components/           # ProgramKpiRow, ProgramCommandBar, StageGuideCard, ProgramsTable (4-Stage Stepper), OperatorModal, RemarkModal, UndoToast
+        │   │   └── hooks/useProgramsState.ts
+        │   └── Admin/
+        │       └── main/Page.tsx
+        ├── context/BootstrapContext.tsx
+        ├── hooks/useLiveSync.ts
+        ├── types/                        # bootstrap.ts, topology.ts, board.ts, program.ts, backup.ts
+        └── utility/
+            ├── appBase.ts                # Runtime subpath detection (APP_BASE + appUrl())
+            ├── Service/API/              # apiClient.ts (Axios + CSRF + session sync) + domain endpoint wrappers
+            └── Sweet_alert/              # Template SweetAlert2 helpers adapted for AOI Thai/English confirmations & errors
 ```
 
 ---
@@ -201,17 +165,17 @@ aoi-web-php/
 ## 6. UI/UX & Styling Adoption (`smf-vite-template-v2-main`)
 
 - **Shell & Navigation**:
-  - ใช้ `LayoutDrawer` (`Drawer` ด้านซ้ายพับขยายได้ + `AppBar` ด้านบน + `DrawerFooter` แสดงข้อความ Fujikura SmartFactory) เป็นโครงหน้าจอหลักทุกหน้า
-  - **Drawer Menu**: จัดหมวดเมนูนำทางแบบแม่แบบ (`Master Board` -> `./index.html`, `AOI Program Tracker` -> `./programs.html`, และส่วน `Admin` -> เปิด Modal ล็อกอิน หรือเข้าหน้า `./admin.html`; เมื่อเป็น Admin แสดงทางลัดเปิด `จัดการโซนและ Shelf` และ `สำรอง/ย้อนข้อมูล` บน Master Board)
+  - ใช้ `LayoutDrawer` (`Drawer` ด้านซ้ายพับขยายได้ด้วย smooth `clip-path` จาก `Drawer.css` + `AppBar` ด้านบน + `DrawerFooter` แสดงข้อความ Fujikura SmartFactory) เป็นโครงหน้าจอหลักทุกหน้า
+  - **Drawer Menu & Hybrid Routing (`SmfApp`):** แต่ละหน้า (`index.html`, `programs.html`, `admin.html`) ถูก build เป็นไฟล์ static แยกกันเพื่อให้ Apache เสิร์ฟตรงๆ ได้โดยไม่ต้องใช้ `mod_rewrite` และภายใน React ใช้ `BrowserRouter` (`basename={APP_BASE}`) เพื่อสลับระหว่าง `Master Board` (`index.html`), `AOI Program Tracker` (`programs.html`), และ `Admin Access` (`admin.html`) แบบ zero-reload พร้อม Curtain `PageTransition` (เมื่อเป็น Admin แสดงทางลัดเปิด `จัดการโซนและ Shelf` และ `สำรอง/ย้อนข้อมูล` ได้ทันที)
   - **AppBar**: แสดงชื่อหน้าด้วย `LogoText`, `SearchBar` (ค้นหาหน้า/เครื่องมือในระบบ), `LiveClock` (`Shift Day (08:00 - 20:00)`), `LiveSyncBadge` (สถานะ Sync + ปุ่ม Sync Now), ปุ่มสถานะ Admin, และ `ThemeSwitcher`
 - **Theming & Components**:
-  - ใช้ **DaisyUI v5** (`calm-day` default, `Dark-Purple`, `custom`, และ built-in themes) ผ่าน `next-themes` (`attribute="data-theme"`) ควบคู่กับ `themeUtils.ts` ที่อ่าน CSS variables (`--color-primary`, `--color-base-100`, ฯลฯ) แล้วแปลงเป็น Hex ส่งให้ **MUI `ThemeProvider`** แบบ real-time เมื่อสลับธีม
+  - ใช้ **DaisyUI v5** (`calm-day` default, `Dark-Purple`, `custom`, และ built-in themes) ผ่าน `next-themes` (`attribute="data-theme"`) ควบคู่กับ `themeUtils.ts` ที่อ่าน CSS variables (`--color-primary`, `--color-base-100`, ฯลฯ) แล้วแปลงเป็น Hex ส่งให้ **MUI `ThemeProvider`** แบบ real-time เมื่อสลับธีม (และปรับ `Drawer.css` ให้ใช้ตัวแปร CSS ของ DaisyUI v5 `--color-base-300` / `--color-primary`)
   - ตาราง Master Board ใช้ **MUI X DataGrid (`@mui/x-data-grid`)** (server-side pagination + custom cell badges สำหรับ Shelf, G/D/G+D, OTHER Bare/Bad Mark) โดยปรับตัวเลือก `Rows per page` ของหน้า Master Board เป็น `10 / 25 / 50 / 100` (default `10`) เพื่อให้สอดคล้องกับข้อจำกัดของ `@mui/x-data-grid` MIT (`pageSize <= 100`) ส่วนการดู/ส่งออกข้อมูลทั้งหมดเกิน 100 แถวยังคงทำได้ครบผ่าน Export Station (`api/export.php`)
   - **Sorting rule in `BoardDataGrid`:** รักษา business rule ของ `api/boards.php` ที่บังคับเรียงตามเวลาสร้าง (`created_at ASC, id ASC`) เมื่อเลือก `sheet === 'ALL'` (และ All Zones) โดยปิด header sorting ในมุมมอง `ALL` และปิด sorting ในคอลัมน์ `zone` / `mag_slot` ที่ backend ไม่รองรับ; เมื่อเลือกเฉพาะชีตใดชีตหนึ่งจึงอนุญาตให้ sort ตามคอลัมน์ใน `$allowedSort` (`code`, `shelf`, `product`, `side`, `board_type`, `status`, `pcs_status`) โดยมี default เป็น `shelf` (`ASC`)
   - ตาราง AOI Programs ใช้ตารางแบบ custom-styled React table บน Tailwind/DaisyUI token (เพื่อให้คอลัมน์ `Product Model` sticky ซ้าย และ `4-Stage Pipeline` interactive stepper พร้อมเส้นเชื่อม/hover tooltip/context menu/keyboard navigation ทำงานได้ลื่นและไม่ถูก override โดย grid cell padding ของ DataGrid — **Builder Call**)
   - Dialogs/Alerts ใช้ **DaisyUI Modal + SweetAlert2** (`utility/Sweet_alert/`) แทน Hyprland glass popup (`gm-overlay`) และแทน `window.prompt()` ในการแก้ไข Remark ของโปรแกรม
 - **Offline Fonts**:
-  - คง `@fontsource-variable/inter`, `@fontsource/bangers`, `@fontsource/luckiest-guy` สำหรับองค์ประกอบของ template และ import `@font-face` ของ **Prompt (400/500/600)** และ **JetBrains Mono (400/500/700)** จากไฟล์ `.woff2`/`.woff` ที่มีอยู่แล้วในโปรเจกต์เพื่อให้ภาษาไทยและรหัส Shelf/Number Code อ่านคมชัดแบบ offline
+  - คง `@fontsource-variable/inter`, `@fontsource/bangers`, `@fontsource/luckiest-guy` สำหรับองค์ประกอบของ template และ import `@font-face` ของ **Prompt (400/500/600)** และ **JetBrains Mono (400/500/700)** จากไฟล์ `.woff2`/`.woff` ที่มีอยู่แล้วในโปรเจกต์เพื่อให้ภาษาไทยและรหัส Shelf/Number Code อ่านคมชัดแบบ offline (ปิด Astro telemetry & devToolbar ด้วย)
 
 ---
 
@@ -296,24 +260,24 @@ aoi-web-php/
 
 ## 9. Legacy PHP Cleanup & Test Impact
 
-- **Legacy Frontend Files to Remove (after migration cutover)**:
-  - `index.php`, `programs.php`, `admin.php` (ต้องเอา `index.php` ออกเพื่อให้ Apache `DirectoryIndex` เสิร์ฟ `index.html` ของ Astro)
-  - `components/`, `includes/actions.php`, `includes/assets.php`, `includes/page-data.php`, `includes/request.php`, `includes/export.php` (หลังย้ายเข้า `api/export.php`), และ `assets/js/`, `assets/css/` เดิม (หลังย้าย fonts/icons เข้า `src/assets/` และ `public/`)
+- **Legacy Frontend Files Replacement (after migration cutover)**:
+  - `index.php`, `programs.php`, `admin.php`: แทนที่ UI เดิมด้วย **302 redirect shims (5 บรรทัด)** ไปยัง `index.html`, `programs.html`, `admin.html` (พร้อมส่งต่อ query string) ตามแบบอย่าง `smt_machine_request` และตั้ง `DirectoryIndex index.html index.php` ใน `.htaccess` เพื่อให้ Apache เสิร์ฟ `index.html` โดยตรง ส่วนลิงก์เก่า `.php` ก็ยัง redirect ได้ไม่เสีย
+  - ลบ `components/`, `includes/actions.php`, `includes/assets.php`, `includes/page-data.php`, `includes/request.php`, `includes/export.php` (หลังย้ายเข้า `api/export.php`), และ `assets/js/`, `assets/css/` เดิม (หลังย้าย fonts/icons เข้า `frontend/src/assets/` และ `frontend/public/`)
 - **Tests Impact**:
   - `tests/period-filter-test.php` (บรรทัด 223) เปลี่ยนเป้าหมายจาก `index.php` ไปเป็น `api/export.php`
-  - `tests/number-code-test.php` และ `tests/topology-test.php` ส่วนที่ยิง HTTP ขอ HTML จาก `index.php` / `admin.php` ต้องปรับให้อ้างอิง `api/bootstrap.php` / `api/*.php` (หรือปรับ scope เป็น API/DB verification + static HTML check)
+  - `tests/number-code-test.php` และ `tests/topology-test.php` ส่วนที่ยิง HTTP ขอ HTML จาก `index.php` / `admin.php` ปรับให้อ้างอิง `api/bootstrap.php` / `api/admin_auth.php` / `api/save.php` + ตรวจไฟล์ `.htaccess` / `frontend/.htaccess` และ static `.html` แทนการตรวจ HTML PHP template เดิม
 
 ---
 
 ## 10. Verification Criteria
 
-1. **Static & Type Checks**: `npm run lint` และ `npx astro check` / `tsc --noEmit` ผ่าน 0 errors
-2. **Offline Production Build**: `npm run build` สร้าง `dist/` และ sync มายัง root (`index.html`, `programs.html`, `admin.html`, `_astro/`) ได้สำเร็จโดยไม่ลบไฟล์ `api/`, `config/`, `includes/` และไม่สร้าง network dependency ภายนอก
+1. **Static & Type Checks**: `npm --prefix frontend exec tsc -- --noEmit` และ `npm --prefix frontend run lint` ผ่าน 0 errors
+2. **Offline Production Build & Deploy**: `npm run deploy` build `frontend/` -> `dist/` และคัดลอกไปยัง root (`index.html`, `programs.html`, `admin.html`, `_astro/`) สำเร็จโดยไม่ลบไฟล์ `api/`, `config/`, `includes/` และไม่มี external CDN calls
 3. **XAMPP Runtime Verification**:
-   - เปิด `http://localhost/aoi-web-php/` ผ่าน XAMPP Apache (โดยไม่รัน Node.js) โหลด Master Board ได้สมบูรณ์, เปลี่ยนธีม DaisyUI/MUI ได้, CRUD บอร์ด + Defect + Magazine + Export `.xlsx`/`.csv` + Live Sync ทำงานถูกต้อง
+   - เปิด `http://localhost/aoi-web-php/` ผ่าน XAMPP Apache หรือ PHP built-in/Apache server (โดยไม่รัน Node.js) โหลด Master Board ได้สมบูรณ์, เปลี่ยนธีม DaisyUI/MUI ได้, สลับหน้า `index.html` ↔ `programs.html` ↔ `admin.html` ทั้งแบบ in-app SPA และ hard refresh (F5) ได้, CRUD บอร์ด + Defect + Magazine + Export `.xlsx`/`.csv` + Live Sync ทำงานถูกต้อง
    - เปิด `programs.html` ทดสอบ Filter, Saved Views, 4-Stage Stepper + Undo (`Ctrl+Z`), Assign Operator, Edit Remark, CSV Export
    - เปิด Admin Login (Modal และ `admin.html`), ทดสอบ Topology Manager (Create/Edit/Disable/Reorder) และ Backup Time-Machine (Create/Diff/Restore/Download/Upload)
-   - ทดสอบ security: เข้าถึง `/src/`, `/config/`, `/includes/`, `/package.json` ผ่าน Apache ต้องถูกบล็อก (403/404) และไม่มี URL หรือ UI ของระบบ Import เหลืออยู่
+   - ทดสอบ security: เข้าถึง `/frontend/`, `/config/`, `/includes/`, `/package.json`, `/dist/` ผ่าน Apache ต้องถูกบล็อก (403/404) และไม่มี URL หรือ UI ของระบบ Import เหลืออยู่
 4. **PHP Backend Tests**: รัน PHP test suite (`admin-auth-test.php`, `backup-test.php`, `period-filter-test.php`, `program-sync-test.php`, `program-stage-interactive-test.php`, `shelf-drag-reorder-test.php`, และ `number-code-test.php` / `topology-test.php` ที่อัปเดตแล้ว) ผ่านทั้งหมด
 
 ---
@@ -321,14 +285,13 @@ aoi-web-php/
 ## 11. Decisions & Items Left to the Builder
 
 ### Calls Made in This Spec
-- ใช้ **Astro `build.format: 'file'`** + post-build copy (`dist/` -> root) เพื่อหลีกเลี่ยงการใช้ `outDir: '.'` ล้างโฟลเดอร์ PHP และเพื่อให้ทำงานบน subpath ใดก็ได้ของ XAMPP โดยไม่ต้องตั้ง `mod_rewrite`
-- **Commit built static outputs** (`index.html`, `programs.html`, `admin.html`, `_astro/`, `icon/`) ลงบน branch `Lab_Astro` (และ `.gitignore` เฉพาะ `dist/`, `node_modules/`, `.astro/`) เพื่อให้เครื่อง XAMPP โรงงานที่ไม่มี Node.js สามารถ `git pull` ไปรันใช้งานออฟไลน์ได้ทันที
+- ใช้โครงสร้าง **`frontend/` แยก workspace + `astro@5.18.2` + `build.format: 'file'` + `experimental.renderBuiltUrl` + `modulePreload: false` + `npm run deploy`** ตามแบบอย่าง `smt_machine_request` เพื่อให้รองรับ Node 20, subpath บน XAMPP, และป้องกัน bug `_astro/_astro/` บน dynamic chunks
+- **Redirect shims + `DirectoryIndex index.html index.php`:** เปลี่ยน `index.php`, `programs.php`, `admin.php` เป็น 302 redirect shims (ตาม `smt_machine_request`) และให้ Apache เสิร์ฟ `index.html` เป็นหน้าแรก
+- **Commit built static outputs** (`index.html`, `programs.html`, `admin.html`, `_astro/`, icons) ลงบน branch `Lab_Astro` (และ `.gitignore` เฉพาะ `dist/`, `node_modules/`, `frontend/node_modules/`, `.astro/`) เพื่อให้เครื่อง XAMPP โรงงานที่ไม่มี Node.js สามารถ `git pull` ไปรันใช้งานออฟไลน์ได้ทันที
 - ใช้ **MUI X DataGrid (`@mui/x-data-grid`)** ตามแม่แบบในหน้า Master Board และปรับตัวเลือก `Rows per page` เป็น `10 / 25 / 50 / 100` (แทน `500 / ALL`) เพื่อไม่ให้ชนลิมิต 100 แถวของ MIT DataGrid ขณะที่ Export Station ยังส่งออกได้ครบทุกแถว; พร้อมปิดการ sort คอลัมน์ในมุมมอง `sheet === 'ALL'` และคอลัมน์ `zone` / `mag_slot` ให้ตรงกับ `api/boards.php`
 - คงการตั้งค่า `config/admin.php` เป็นแบบแก้ไขฝั่งเซิร์ฟเวอร์ (read-only บนเว็บ), เปิดเผยเฉพาะ `mode`/`ip_allowed`/`ip_signed_out` ใน `api/bootstrap.php` และ `api/admin_auth.php`, พร้อมปรับ `adminStatus()` ให้เคารพ `$_SESSION['aoi_admin_ip_signed_out']` และเพิ่ม `action=ip_login` เพื่อให้ปุ่ม Sign-out บน IP ที่อนุญาตทำงานได้จริง
-- ใช้โฟลเดอร์ `src/views/` สำหรับ React pages แทน `src/pages/` เพราะ Astro สงวน `src/pages/` ไว้สำหรับไฟล์ `.astro`
-- ใช้ `<a href="./...">` multi-page navigation ใน `LayoutDrawer` แทน `react-router-dom` เพื่อให้สอดคล้องกับ Approach 1
-- ใช้ React table แบบ custom-styled ด้วย DaisyUI/Tailwind tokens สำหรับ AOI Programs เพื่อรองรับ 4-Stage Interactive Stepper + sticky column
-- แทนที่ `window.prompt()` ในการแก้ไข Remark บนหน้า Programs ด้วย React Modal มาตรฐานของระบบ
+- ใช้ **Hybrid Routing (`SmfApp` + `BrowserRouter` + `APP_BASE`)** ที่ mount จาก `index.astro` / `programs.astro` / `admin.astro` ตามแบบอย่าง `smt_machine_request` และวาง React views ใน `frontend/src/views/<Feature>/main/Page.tsx` (ตาม `smf-vite-template-v2-main` โดยไม่ชน `frontend/src/pages/*.astro`)
+- ใช้ React table แบบ custom-styled ด้วย DaisyUI/Tailwind tokens สำหรับ AOI Programs เพื่อรองรับ 4-Stage Interactive Stepper + sticky column และแทนที่ `window.prompt()` ด้วย React Modal มาตรฐานของระบบ
 
 ### Left to the Builder
 - การแบ่งไฟล์ย่อยภายใน `src/views/*/components/` และ `src/utility/` ตามความเหมาะสมของ TypeScript
