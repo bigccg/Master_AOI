@@ -1,0 +1,151 @@
+---
+// HTML shell shared by every page. The whole UI — drawer, top bar and the
+// page itself — is the SmfApp React island; React Router picks the page
+// from the URL, so each .astro page only sets its <title>.
+import SmfApp from '../components/smf/SmfApp';
+import '../index.css';
+import '../App.css';
+import '../components/PageTransition.css';
+import '../utility/Sweet_alert/Swal_custom.css';
+// AOI fonts (Prompt for Thai, JetBrains Mono for font-mono); after index.css.
+import '../aoi/aoi.css';
+
+interface Props {
+  title?: string;
+}
+
+const { title = 'Master AOI — SMF Standard Edition' } = Astro.props;
+---
+
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>{title}</title>
+  <link rel="icon" type="image/png" href="_static/assets/favicon.png" />
+  <!-- Theme before the first paint (the React island mounts later). Same key
+       and default as ThemeProvider: components/Theme/themeStorage.ts. -->
+  <script is:inline>
+    (function () {
+      var theme = "light";
+      try {
+        theme = localStorage.getItem("master_aoi-theme") || theme;
+        if (theme === "system")
+          theme = matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+      } catch (e) {}
+      document.documentElement.dataset.theme = theme;
+    })();
+  </script>
+</head>
+<body>
+  <!-- Page-transition curtain (components/PageTransition.tsx). Shown from the
+       first paint by the boot script below until the React island has
+       loaded the page; PageTransition takes it over via window.__pt. -->
+  <div
+    id="pt-root"
+    class="pt-root"
+    role="status"
+    aria-live="polite"
+    aria-label="กำลังโหลดหน้า กรุณารอสักครู่"
+    aria-hidden="true"
+  >
+    <div class="lo-bg" aria-hidden="true">
+      <i class="lo-b1"></i><i class="lo-b2"></i><i class="lo-b3"></i>
+    </div>
+    <div class="lo-brand" aria-hidden="true">
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6">
+        <circle cx="12" cy="12" r="9"></circle>
+        <path d="M3.5 13.5c3 1.6 5.5-1.6 8.5 0s5.5-1.6 8.5 0"></path>
+      </svg>
+      Master AOI
+    </div>
+    <div class="lo-orb" aria-hidden="true">
+      <div class="lo-glow"></div>
+      <div class="lo-orbit"><div class="lo-ring"><span class="lo-sat"></span></div></div>
+      <div class="lo-glass">
+        <div class="lo-liquid"><i class="lo-wave lo-w1"></i><i class="lo-wave lo-w2"></i></div>
+        <i class="lo-spec"></i><i class="lo-spec lo-spec2"></i>
+        <div class="lo-val"><span data-pt-pct>0</span><small>%</small></div>
+      </div>
+    </div>
+    <div class="lo-text" aria-hidden="true">
+      <div class="lo-code" data-pt-code>SMF // AOI SYSTEM</div>
+      <div class="lo-title" data-pt-route>MASTER AOI</div>
+      <p class="lo-sub" data-pt-sub>กำลังเตรียมระบบตรวจสอบ</p>
+      <div class="lo-pill">
+        <span class="lo-dot"></span>
+        <span data-pt-status>กำลังปรับเทียบ • CALIBRATING</span>
+      </div>
+    </div>
+    <div class="lo-bar" aria-hidden="true"><i class="lo-bar-fill"></i></div>
+  </div>
+
+  <script is:inline>
+    (function () {
+      var r = document.getElementById('pt-root');
+      if (!r) return;
+      var pct = r.querySelector('[data-pt-pct]');
+      var seg = (location.pathname.split('/').pop() || '').toLowerCase();
+      // Curtain labels per page; keep in sync with ROUTE_META in components/PageTransition.tsx.
+      var M = {
+        '': ['Master Board', 'กำลังเตรียมข้อมูลบอร์ดและตำแหน่ง Rack', 'MOD-01 // BOARD & RACK'],
+        'index.html': ['Master Board', 'กำลังเตรียมข้อมูลบอร์ดและตำแหน่ง Rack', 'MOD-01 // BOARD & RACK'],
+        'spi.html': ['Master SPI', 'กำลังเตรียมข้อมูลบอร์ดและตำแหน่ง Rack', 'MOD-01 // BOARD & RACK'],
+        'dummy.html': ['Master Dummy', 'กำลังเตรียมข้อมูลบอร์ดและตำแหน่ง Rack', 'MOD-01 // BOARD & RACK'],
+        'programs.html': ['AOI Program Tracker', 'กำลังซิงก์สถานะงานสร้างโปรแกรม AOI', 'MOD-02 // 4-STAGE PIPELINE'],
+        'admin.html': ['Administrator', 'กำลังตรวจสอบสิทธิ์และการตั้งค่าระบบ', 'MOD-03 // SYSTEM CONTROL'],
+      };
+      var m = M[seg] || ['MASTER AOI', 'กำลังเตรียมระบบตรวจสอบ', 'SMF // AOI SYSTEM'];
+      ['route', 'sub', 'code'].forEach(function (k, i) {
+        var el = r.querySelector('[data-pt-' + k + ']');
+        if (el) el.textContent = m[i];
+      });
+      var T = {
+        boot: true,
+        p: 0,
+        set: function (v) {
+          T.p = v;
+          r.style.setProperty('--pt-p', v.toFixed(1));
+          if (pct) pct.textContent = Math.round(v);
+        },
+      };
+      window.__pt = T;
+      r.setAttribute('aria-hidden', 'false');
+      requestAnimationFrame(function () {
+        requestAnimationFrame(function () {
+          if (T.boot) r.classList.add('pt-on');
+        });
+      });
+      var iv = setInterval(function () {
+        if (!T.boot) return clearInterval(iv);
+        var els = document.querySelectorAll(
+          'script[src],link[rel=stylesheet],link[rel=modulepreload]'
+        );
+        var n = 0;
+        var d = 0;
+        for (var i = 0; i < els.length; i++) {
+          n++;
+          var e = performance.getEntriesByName(els[i].src || els[i].href);
+          if (e.length && e[0].responseEnd > 0) d++;
+        }
+        var rs = document.readyState;
+        var v =
+          4 +
+          (rs === 'loading' ? 0 : rs === 'interactive' ? 4 : 8) +
+          18 * (n ? d / n : 0);
+        if (v > T.p) T.set(v);
+      }, 100);
+      setTimeout(function () {
+        if (!T.boot) return;
+        T.boot = false;
+        clearInterval(iv);
+        r.classList.remove('pt-on');
+        r.setAttribute('aria-hidden', 'true');
+      }, 15000);
+    })();
+  </script>
+
+  <SmfApp client:only="react" />
+</body>
+</html>

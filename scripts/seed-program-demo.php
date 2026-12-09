@@ -5,7 +5,7 @@
  *
  * Usage:
  *   php scripts/seed-program-demo.php
- *   docker exec -w /var/www/html/aoi-web-php php_app_web php scripts/seed-program-demo.php
+ *   docker exec -w /var/www/html/master_aoi php_app_web php scripts/seed-program-demo.php
  */
 
 declare(strict_types=1);

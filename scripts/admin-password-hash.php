@@ -3,7 +3,7 @@
  * Create the administrator password hash for AOI_ADMIN_PASSWORD_HASH (CLI only, prints nothing secret).
  * Asks for the password twice without echoing it, so it never lands in the shell history.
  *
- *   docker exec -it php_app_web php /var/www/html/aoi-web-php/scripts/admin-password-hash.php
+ *   docker exec -it php_app_web php /var/www/html/master_aoi/scripts/admin-password-hash.php
  *   php scripts/admin-password-hash.php
  *
  * Prints the hash plus the docker-compose.yml line (compose needs $$ for every $). Exit code 1 = nothing created.

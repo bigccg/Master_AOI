@@ -9,7 +9,7 @@
  * Only SELECTs: never changes data, never renumbers, never runs migrations (connects with db(false)).
  *
  *   php scripts/check-duplicate-codes.php
- *   docker exec -it php_app_web php /var/www/html/aoi-web-php/scripts/check-duplicate-codes.php
+ *   docker exec -it php_app_web php /var/www/html/master_aoi/scripts/check-duplicate-codes.php
  *
  * Exit code: 0 = nothing to fix, 2 = duplicate codes or zone mismatches found, 1 = could not check.
  */
@@ -79,7 +79,7 @@ function heading(string $text): void
 // ──────────────────────────────────────────────
 
 // Same defaults as db(); only used to explain a failed connection
-$dbHost = getenv('DB_HOST') ?: 'db';
+$dbHost = getenv('DB_HOST') ?: 'localhost';
 $dbPort = getenv('DB_PORT') ?: '3306';
 $dbName = getenv('AOI_DB_NAME') ?: 'Master_AoI';
 
@@ -105,7 +105,7 @@ register_shutdown_function(static function () use (&$connected, $dbHost, $dbPort
         . '    Running on the host: "db" only resolves inside Docker, set DB_HOST=127.0.0.1.' . PHP_EOL
         . "  - ไม่พบฐานข้อมูล $dbName: ตรวจค่า AOI_DB_NAME หรือเปิดหน้าเว็บ 1 ครั้ง (ระบบสร้างฐานข้อมูลให้เมื่อเปิดครั้งแรก)" . PHP_EOL
         . '    Unknown database: check AOI_DB_NAME, or open the web page once so the system creates it.' . PHP_EOL
-        . '  - วิธีที่ง่ายที่สุด / Easiest: docker exec -it php_app_web php /var/www/html/aoi-web-php/scripts/check-duplicate-codes.php' . PHP_EOL);
+        . '  - วิธีที่ง่ายที่สุด / Easiest: docker exec -it php_app_web php /var/www/html/master_aoi/scripts/check-duplicate-codes.php' . PHP_EOL);
     exit(1);
 });
 

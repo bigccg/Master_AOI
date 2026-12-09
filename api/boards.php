@@ -18,7 +18,7 @@ if (!headers_sent()) {
 // Request parameters
 // ──────────────────────────────────────────────
 
-$zone          = normalizeZoneView(qs('zone', DEFAULT_ZONE));   // ALL = every zone that has shelves
+$zone          = normalizeZoneView(qs('zone', ALL_ZONES));   // no zone = every zone that has shelves
 $isAllZones    = isAllZones($zone);
 $viewZones     = viewZones($zone);
 $hasZoneSheets = $isAllZones ? !empty($viewZones) : zoneHasSheets($zone, true);   // disabled sheets still show their records
@@ -147,7 +147,7 @@ if ($isMatrix) {
     $matrixOrderBy = ($sheet === 'ALL') ? 'created_at ASC, id ASC' : 'shelf_no ASC, id ASC';
     $matrixSql = "
         SELECT id, zone, sheet, code, shelf, shelf_no, product, status, defects, created_at
-        FROM boards
+        FROM " . tbl('boards') . "
         WHERE $whereSql
         ORDER BY $matrixOrderBy
         LIMIT " . (int)MAX_ALL_ROWS . "
@@ -210,7 +210,7 @@ if ($isMatrix) {
 // Total count (for pagination)
 // ──────────────────────────────────────────────
 
-$st = $pdo->prepare("SELECT COUNT(*) FROM boards WHERE $whereSql");
+$st = $pdo->prepare("SELECT COUNT(*) FROM " . tbl('boards') . " WHERE $whereSql");
 $st->execute($params);
 $total = (int)$st->fetchColumn();
 $pages = max(1, (int)ceil($total / $limit));
@@ -222,7 +222,7 @@ $pages = max(1, (int)ceil($total / $limit));
 if ($isSQLite) {
     $sql = "
         SELECT id, zone, sheet, code, shelf, shelf_no, mag_slot, product, side, board_type, status, pcs_status, created_at
-        FROM boards
+        FROM " . tbl('boards') . "
         WHERE $whereSql
         ORDER BY $orderBy
         LIMIT ? OFFSET ?
@@ -235,7 +235,7 @@ if ($isSQLite) {
     // Simpler: use named :lim and :off with PDO::PARAM_INT, which PHP PDO SQLite supports
     $sqlNamed = "
         SELECT id, zone, sheet, code, shelf, shelf_no, mag_slot, product, side, board_type, status, pcs_status, created_at
-        FROM boards
+        FROM " . tbl('boards') . "
         WHERE $whereSql
         ORDER BY $orderBy
         LIMIT :lim OFFSET :off
@@ -249,7 +249,7 @@ if ($isSQLite) {
 } else {
     $sql = "
         SELECT id, zone, sheet, code, shelf, shelf_no, mag_slot, product, side, board_type, status, pcs_status, created_at
-        FROM boards
+        FROM " . tbl('boards') . "
         WHERE $whereSql
         ORDER BY $orderBy
         LIMIT :lim OFFSET :off

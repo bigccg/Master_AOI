@@ -20,7 +20,7 @@ if ($id <= 0) {
 }
 
 $pdo = db();
-$st  = $pdo->prepare('SELECT id, zone, sheet, code, shelf, shelf_no, product, side, board_type, status, pcs_status, defects, created_at FROM boards WHERE id = ?');
+$st  = $pdo->prepare('SELECT id, zone, sheet, code, shelf, shelf_no, product, side, board_type, status, pcs_status, defects, created_at FROM ' . tbl('boards') . ' WHERE id = ?');
 $st->execute([$id]);
 $row = $st->fetch();
 

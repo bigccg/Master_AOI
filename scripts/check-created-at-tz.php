@@ -9,7 +9,7 @@
  * Only SELECTs: never changes data, never runs migrations.
  *
  *   php scripts/check-created-at-tz.php
- *   docker exec php_app_web php /var/www/html/aoi-web-php/scripts/check-created-at-tz.php
+ *   docker exec php_app_web php /var/www/html/master_aoi/scripts/check-created-at-tz.php
  *
  * Exit code: 0 = no boundary records, 2 = boundary records found (review needed), 1 = could not check.
  */

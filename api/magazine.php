@@ -50,7 +50,7 @@ $pdo = db();
 $cnt = magazineCount($pdo, $sheet);
 $cap = $cnt * MAGAZINE_SIZE;
 
-$usedStmt = $pdo->prepare('SELECT COUNT(DISTINCT shelf_no) FROM boards WHERE zone = ? AND sheet = ? AND shelf_no BETWEEN 1 AND ?');
+$usedStmt = $pdo->prepare('SELECT COUNT(DISTINCT shelf_no) FROM ' . tbl('boards') . ' WHERE zone = ? AND sheet = ? AND shelf_no BETWEEN 1 AND ?');
 $usedStmt->execute([$zone, $sheet, $cap]);
 $used = (int)$usedStmt->fetchColumn();
 
@@ -83,11 +83,11 @@ if ($cnt >= MAGAZINE_LIMIT) {
 }
 
 $new = $cnt + 1;
-$up  = $pdo->prepare('UPDATE sheet_magazines SET magazines = ? WHERE sheet = ?');
+$up  = $pdo->prepare('UPDATE ' . tbl('sheet_magazines') . ' SET magazines = ? WHERE sheet = ?');
 $up->execute([$new, $sheet]);
 if ($up->rowCount() === 0) {
     try {
-        $pdo->prepare('INSERT INTO sheet_magazines (sheet, magazines) VALUES (?, ?)')->execute([$sheet, $new]);
+        $pdo->prepare('INSERT INTO ' . tbl('sheet_magazines') . ' (sheet, magazines) VALUES (?, ?)')->execute([$sheet, $new]);
     } catch (PDOException $e) {
         $up->execute([$new, $sheet]);
     }

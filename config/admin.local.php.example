@@ -1,0 +1,10 @@
+<?php
+// Copy to config/admin.local.php (untracked) and set the real admin password (plain text or password_hash()).
+// Several passwords: give a list, e.g. 'admin_password' => ['first-one', 'second-one'].
+declare(strict_types=1);
+
+return [
+    'admin_password' => 'change-me',
+    'allowed_ips'    => ['10.17.86.126'],
+    'mode'           => 'ip_or_password',
+];

@@ -563,20 +563,25 @@ function buildMasterBoardsSheet(array $boardRows, string $filterSummaryText): ar
 
         $statusRaw = (string)($r['status'] ?? '');
         $statusTxt = $statusRaw === 'GD' ? 'G+D' : ($statusRaw !== '' ? $statusRaw : '-');
-        $sStatus   = match ($statusRaw) {
-            'G'  => AoiXlsxStyle::TD_STATUS_G,
-            'D'  => AoiXlsxStyle::TD_STATUS_D,
-            'GD' => AoiXlsxStyle::TD_STATUS_GD,
-            default => $sCenter,
-        };
+        if ($statusRaw === 'G') {
+            $sStatus = AoiXlsxStyle::TD_STATUS_G;
+        } elseif ($statusRaw === 'D') {
+            $sStatus = AoiXlsxStyle::TD_STATUS_D;
+        } elseif ($statusRaw === 'GD') {
+            $sStatus = AoiXlsxStyle::TD_STATUS_GD;
+        } else {
+            $sStatus = $sCenter;
+        }
 
         $pcsRaw = (string)($r['pcs_status'] ?? '');
         $pcsTxt = $pcsRaw !== '' ? $pcsRaw : '-';
-        $sPcs   = match ($pcsRaw) {
-            'Bare'     => AoiXlsxStyle::TD_OTHER_BARE,
-            'Bad Mark' => AoiXlsxStyle::TD_OTHER_BAD,
-            default    => $sCenter,
-        };
+        if ($pcsRaw === 'Bare') {
+            $sPcs = AoiXlsxStyle::TD_OTHER_BARE;
+        } elseif ($pcsRaw === 'Bad Mark') {
+            $sPcs = AoiXlsxStyle::TD_OTHER_BAD;
+        } else {
+            $sPcs = $sCenter;
+        }
 
         $shKey   = (string)($r['sheet'] ?? '');
         $shLabel = isset($topoSheets[$shKey]) ? ($topoSheets[$shKey]['prefix'] . ' (' . $shKey . ')') : $shKey;

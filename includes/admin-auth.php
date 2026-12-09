@@ -4,8 +4,10 @@
  * Regular users never sign in: viewing and saving board records stay open exactly as before.
  *
  * Configuration sources:
- * - config/admin.php: custom admin password (plain text or password_hash), allowed IPs (single IP, wildcard, CIDR),
- *   and auth mode ('ip_or_password', 'ip_and_password', 'password_only').
+ * - config/admin.php: custom admin password (plain text or password_hash; a string, or a list of them when
+ *   several passwords are accepted), allowed IPs (single IP, wildcard, CIDR), and auth mode
+ *   ('ip_or_password', 'ip_and_password', 'password_only'). It merges config/admin.local.php (untracked).
+ *   AOI_ADMIN_CONFIG may name another config file (tests use it, so they never rewrite config/admin.php).
  * - AOI_ADMIN_PASSWORD_HASH: environment variable fallback containing a password_hash().
  *
  * Sign-in regenerates the session id. The admin session ends after ADMIN_IDLE_SECONDS without a request,
@@ -40,12 +42,13 @@ function adminConfig(bool $refresh = false): array
     if ($config !== null && !$refresh) {
         return $config;
     }
-    $file = __DIR__ . '/../config/admin.php';
+    $env  = getenv('AOI_ADMIN_CONFIG');
+    $file = is_string($env) && $env !== '' ? $env : __DIR__ . '/../config/admin.php';
     if (is_file($file)) {
         $data = include $file;
         if (is_array($data)) {
             $config = [
-                'admin_password' => is_string($data['admin_password'] ?? null) ? trim($data['admin_password']) : '',
+                'admin_passwords' => adminPasswordList($data['admin_password'] ?? null),
                 'allowed_ips'    => is_array($data['allowed_ips'] ?? null) ? array_values(array_filter($data['allowed_ips'], 'is_string')) : [],
                 'mode'           => in_array($data['mode'] ?? '', ['ip_or_password', 'ip_and_password', 'password_only'], true) ? $data['mode'] : 'ip_or_password',
             ];
@@ -53,11 +56,21 @@ function adminConfig(bool $refresh = false): array
         }
     }
     $config = [
-        'admin_password' => '',
+        'admin_passwords' => [],
         'allowed_ips'    => [],
         'mode'           => 'ip_or_password',
     ];
     return $config;
+}
+
+/** admin_password as a list: one string or several, each trimmed; empty ones dropped */
+function adminPasswordList($value): array   // no "mixed" type: PHP 7.4 (XAMPP) reads it as a class name
+{
+    $list = is_array($value) ? array_values($value) : [$value];
+    return array_values(array_filter(
+        array_map(static fn ($p) => is_string($p) ? trim($p) : '', $list),
+        static fn (string $p) => $p !== '',
+    ));
 }
 
 /** Check if an IP matches a pattern (exact IP, wildcard, or CIDR) */
@@ -149,21 +162,22 @@ function adminPasswordHashFromEnv(): string
     return is_string($hash) ? trim($hash) : '';
 }
 
-/** The configured hash or password string ('' when unset) */
-function adminPasswordHash(): string
+/** The configured hashes or password strings (config list, else the environment hash; [] when unset) */
+function adminPasswordHashes(): array
 {
     $cfg = adminConfig();
-    if ($cfg['admin_password'] !== '') {
-        return $cfg['admin_password'];
+    if ($cfg['admin_passwords'] !== []) {
+        return $cfg['admin_passwords'];
     }
-    return adminPasswordHashFromEnv();
+    $env = adminPasswordHashFromEnv();
+    return $env !== '' ? [$env] : [];
 }
 
 /** Is a usable password hash or config configured? Anything else keeps the admin features closed. */
 function adminConfigured(): bool
 {
     $cfg = adminConfig();
-    if ($cfg['admin_password'] !== '') {
+    if ($cfg['admin_passwords'] !== []) {
         return true;
     }
     if ($cfg['mode'] === 'ip_or_password' && isClientIpAllowed()) {
@@ -176,9 +190,7 @@ function adminConfigured(): bool
 /** Ties a session to the hash it signed in with: changing AOI_ADMIN_PASSWORD_HASH or config password signs everybody out */
 function adminHashFingerprint(): string
 {
-    $cfg = adminConfig();
-    $key = $cfg['admin_password'] !== '' ? $cfg['admin_password'] : adminPasswordHashFromEnv();
-    return hash('sha256', $key);
+    return hash('sha256', implode("\n", adminPasswordHashes()));
 }
 
 /**
@@ -241,11 +253,13 @@ function requireAdminJson(): void
     if ($status === 'ok') {
         return;
     }
-    [$code, $message] = match ($status) {
-        'unconfigured' => [503, ADMIN_NOT_CONFIGURED_ERROR],
-        'expired'      => [401, ADMIN_SESSION_EXPIRED_ERROR],
-        default        => [401, ADMIN_SIGN_IN_REQUIRED_ERROR],
-    };
+    if ($status === 'unconfigured') {
+        [$code, $message] = [503, ADMIN_NOT_CONFIGURED_ERROR];
+    } elseif ($status === 'expired') {
+        [$code, $message] = [401, ADMIN_SESSION_EXPIRED_ERROR];
+    } else {
+        [$code, $message] = [401, ADMIN_SIGN_IN_REQUIRED_ERROR];
+    }
     http_response_code($code);
     echo json_encode(['success' => false, 'errors' => [$message], 'auth' => $status], JSON_UNESCAPED_UNICODE);
     exit;
@@ -256,19 +270,20 @@ function requireAdminJson(): void
 // ──────────────────────────────────────────────
 
 /**
- * Verify $password against config/admin.php or AOI_ADMIN_PASSWORD_HASH.
+ * Verify $password against config/admin.php (any of its passwords) or AOI_ADMIN_PASSWORD_HASH.
  */
 function adminVerifyPassword(string $password): bool
 {
-    $cfg     = adminConfig();
-    $cfgPass = $cfg['admin_password'];
-    if ($cfgPass !== '') {
-        // If config password is a password hash ($2y$, $argon2id, etc.)
-        if (password_get_info($cfgPass)['algo'] !== null) {
-            return password_verify($password, $cfgPass);
+    $cfgPasswords = adminConfig()['admin_passwords'];
+    if ($cfgPasswords !== []) {
+        $ok = false;
+        foreach ($cfgPasswords as $cfgPass) { // every entry is checked, match or not
+            $ok = (password_get_info($cfgPass)['algo'] !== null
+                ? password_verify($password, $cfgPass)   // a password hash ($2y$, $argon2id, ...)
+                : hash_equals($cfgPass, $password))      // plain text, timing-safe
+                || $ok;
         }
-        // Plain text comparison (timing-safe)
-        return hash_equals($cfgPass, $password);
+        return $ok;
     }
 
     $envHash = adminPasswordHashFromEnv();

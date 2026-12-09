@@ -38,9 +38,12 @@ test_assert("Config has allowed_ips containing 10.17.86.126", in_array('10.17.86
 test_assert("Config mode is ip_or_password", $cfg['mode'] === 'ip_or_password');
 
 // 3. Test Password Verification (Plaintext & Hash)
+// Test configs go to a temp file through AOI_ADMIN_CONFIG: config/admin.php itself is never rewritten.
 echo "\n3. Password Verification in Config:\n";
-$configFile = __DIR__ . '/../config/admin.php';
-$origConfig = file_get_contents($configFile);
+$realConfig = file_get_contents(__DIR__ . '/../config/admin.php');
+$configFile = tempnam(sys_get_temp_dir(), 'aoi-admin-cfg-');
+register_shutdown_function(static fn () => @unlink($configFile));
+putenv("AOI_ADMIN_CONFIG=$configFile");
 
 // Test plaintext password in config
 file_put_contents($configFile, "<?php return ['admin_password' => 'PlainSecret123', 'allowed_ips' => ['10.17.86.126'], 'mode' => 'ip_or_password'];");
@@ -57,6 +60,22 @@ adminConfig(true);
 
 test_assert("Verify correct hashed password", adminVerifyPassword('HashSecret456'));
 test_assert("Verify wrong hashed password", !adminVerifyPassword('WrongPass'));
+
+// Several passwords (a list): each one signs in, plain text or hash; anything else is refused
+$hash2 = password_hash('HashSecret789', PASSWORD_BCRYPT);
+file_put_contents($configFile, "<?php return ['admin_password' => ['PlainSecret123', ' 7051811 ', '', '$hash2'], 'allowed_ips' => [], 'mode' => 'password_only'];");
+adminConfig(true);
+test_assert("List: adminConfigured() is true", adminConfigured());
+test_assert("List: first plain password works", adminVerifyPassword('PlainSecret123'));
+test_assert("List: second plain password works (trimmed in config)", adminVerifyPassword('7051811'));
+test_assert("List: hashed password works", adminVerifyPassword('HashSecret789'));
+test_assert("List: wrong password refused", !adminVerifyPassword('7051812'));
+test_assert("List: empty password refused", !adminVerifyPassword(''));
+test_assert("List: empty entries are dropped", count(adminConfig()['admin_passwords']) === 3);
+$fpList = adminHashFingerprint();
+file_put_contents($configFile, "<?php return ['admin_password' => ['PlainSecret123'], 'allowed_ips' => [], 'mode' => 'password_only'];");
+adminConfig(true);
+test_assert("List: removing a password changes the fingerprint (signs everybody out)", adminHashFingerprint() !== $fpList);
 
 // 4. Test Auto-login for 10.17.86.126 vs Other IP
 echo "\n4. Auto-login for 10.17.86.126 vs Other IP:\n";
@@ -97,8 +116,9 @@ test_assert("10.17.86.171 is no longer admin after sign out", !isAdmin());
 $res = adminSignIn('WrongPassword');
 test_assert("10.17.86.171 is refused with wrong password", !$res['ok']);
 
-// Restore original config
-file_put_contents($configFile, $origConfig);
+// The real config was only read, never written
+putenv('AOI_ADMIN_CONFIG');
 adminConfig(true);
+test_assert("config/admin.php untouched by the test", file_get_contents(__DIR__ . '/../config/admin.php') === $realConfig);
 
 echo "\nAll Admin Auth Tests Passed Successfully!\n";

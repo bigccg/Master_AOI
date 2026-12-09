@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AOI Loading — Liquid Orb</title>
+<link href="https://fonts.googleapis.com/css2?family=Sora:wght@200;300;600&family=Anuphan:wght@300;400&display=swap" rel="stylesheet">
+<style>
+/* VOICE: calm, premium OS boot screen for Master AOI.
+   IDEA: a liquid-glass orb that fills as the page loads.
+   PICTURE: morphing glass sphere, two rotating waves, one orbiting light.
+   COLOUR and TYPE: deep indigo #07061a, cobalt/cyan liquid, white; Sora + Anuphan.
+   LAYOUT: orb centred, labels below, hairline progress at the bottom edge.
+
+   Contract (same as frontend/src/layouts/SmfLayout.astro + PageTransition.tsx):
+   #pt-root.pt-on = visible, .pt-done = finished, --pt-p = 0..100,
+   [data-pt-pct] [data-pt-route] [data-pt-sub] [data-pt-code] [data-pt-status].
+   [data-pt-stage] is optional; the pill hides it while empty. */
+:root{color-scheme:dark}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:#07061a}
+
+.pt-root{
+  --pt-p:0;
+  --orb:clamp(200px,38vmin,340px);
+  --ease-hypr:cubic-bezier(.05,.9,.1,1.05);
+  position:fixed;inset:0;z-index:9999;overflow:hidden;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:clamp(32px,7vh,60px);
+  background:#07061a;color:#f1f3ff;
+  font-family:'Sora','Anuphan',system-ui,sans-serif;
+  opacity:0;visibility:hidden;transition:opacity .45s ease,visibility 0s linear .45s;
+}
+.pt-root.pt-on{opacity:1;visibility:visible;transition:opacity .45s ease}
+
+/* background light */
+.lo-bg{position:absolute;inset:0;pointer-events:none}
+.lo-bg i{position:absolute;border-radius:50%;aspect-ratio:1}
+.lo-b1{left:10%;top:-32%;width:min(860px,90vw);background:radial-gradient(circle,rgba(61,107,255,.36),rgba(61,107,255,0) 62%);animation:lo-d1 22s ease-in-out infinite}
+.lo-b2{right:-14%;bottom:-42%;width:min(900px,95vw);background:radial-gradient(circle,rgba(192,77,255,.3),rgba(192,77,255,0) 62%);animation:lo-d2 26s ease-in-out infinite}
+.lo-b3{left:-16%;bottom:-25%;width:min(640px,70vw);background:radial-gradient(circle,rgba(64,220,255,.18),rgba(64,220,255,0) 62%);animation:lo-d2 20s ease-in-out infinite reverse}
+
+.lo-brand{position:absolute;top:28px;left:32px;display:flex;align-items:center;gap:10px;font-size:14px;font-weight:600;letter-spacing:.5px}
+
+/* orb */
+.lo-orb{position:relative;width:var(--orb);height:var(--orb);flex:none;animation:lo-float 6s ease-in-out infinite}
+.lo-glow{position:absolute;inset:-20%;border-radius:50%;background:radial-gradient(circle,rgba(90,150,255,.38),rgba(90,150,255,0) 62%)}
+.lo-orbit{position:absolute;inset:-19%;transform:rotateX(72deg) rotateZ(-18deg)}
+.lo-orbit div{position:absolute;inset:0;border-radius:50%;border:1px solid rgba(160,200,255,.22);animation:lo-spin 9s linear infinite}
+.lo-orbit span{position:absolute;top:-5px;left:calc(50% - 5px);width:10px;height:10px;border-radius:50%;background:#9fe4ff;box-shadow:0 0 18px 4px rgba(159,228,255,.7)}
+.lo-glass{
+  position:absolute;inset:0;overflow:hidden;border-radius:50%;
+  background:radial-gradient(circle at 32% 26%,rgba(255,255,255,.24),rgba(255,255,255,.05) 42%,rgba(255,255,255,.02) 70%);
+  box-shadow:inset 0 0 0 1px rgba(255,255,255,.22),inset 0 -40px 70px rgba(70,110,255,.28),inset 0 24px 40px rgba(255,255,255,.1),0 40px 100px rgba(0,0,0,.55);
+  -webkit-backdrop-filter:blur(18px) saturate(190%);backdrop-filter:blur(18px) saturate(190%);
+  animation:lo-morph 9s ease-in-out infinite;
+}
+.lo-liquid{position:absolute;left:0;right:0;bottom:0;height:calc(max(4, var(--pt-p)) * 1%);transition:height .5s cubic-bezier(.2,.8,.2,1)}
+.lo-wave{position:absolute;left:-50%;width:200%;aspect-ratio:1;animation:lo-spin 7s linear infinite}
+.lo-w1{top:calc(var(--orb) * -.047);border-radius:42%;background:linear-gradient(180deg,rgba(90,200,255,.5),rgba(70,90,255,.7))}
+.lo-w2{top:calc(var(--orb) * -.018);border-radius:45%;background:linear-gradient(180deg,rgba(150,232,255,.72),rgba(84,112,255,.92));animation-duration:11s;animation-direction:reverse}
+.lo-spec{position:absolute;left:17%;top:9%;width:36%;height:18%;border-radius:50%;background:radial-gradient(ellipse,rgba(255,255,255,.6),rgba(255,255,255,0) 70%);transform:rotate(-28deg)}
+.lo-spec2{left:auto;top:auto;right:16%;bottom:12%;width:16%;height:7%;background:radial-gradient(ellipse,rgba(255,255,255,.35),rgba(255,255,255,0) 70%)}
+.lo-val{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:calc(var(--orb) * .247);font-weight:200;letter-spacing:-.035em;line-height:1;text-shadow:0 2px 24px rgba(10,10,60,.45);font-variant-numeric:tabular-nums}
+.lo-val small{font-size:.36em;letter-spacing:0;margin-left:.06em}
+
+/* labels */
+.lo-text{position:relative;display:flex;flex-direction:column;align-items:center;gap:12px;padding:0 24px;text-align:center;animation:lo-rise 1s var(--ease-hypr) .2s both}
+.lo-code{font-size:12px;letter-spacing:4px;color:#aebdff}
+.lo-title{margin:0;font-size:clamp(30px,5vw,44px);font-weight:300;letter-spacing:-1px;line-height:1.15;text-wrap:balance}
+.lo-sub{margin:0;font-size:clamp(15px,2vw,17px);font-weight:300;line-height:1.5;color:rgba(241,243,255,.74)}
+.lo-pill{
+  margin-top:14px;display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:12px;
+  min-height:44px;padding:8px 20px;border-radius:99px;font-size:14px;
+  background:rgba(255,255,255,.07);box-shadow:inset 0 0 0 1px rgba(255,255,255,.14),inset 0 1px 0 rgba(255,255,255,.2);
+  -webkit-backdrop-filter:blur(18px) saturate(190%);backdrop-filter:blur(18px) saturate(190%);
+}
+.lo-dot{width:8px;height:8px;border-radius:50%;background:#9fe4ff;box-shadow:0 0 12px #9fe4ff;animation:lo-pulse 1.4s ease-in-out infinite}
+.pt-done .lo-dot{background:#7dffc4;box-shadow:0 0 12px #7dffc4}
+.lo-sep{width:1px;height:16px;background:rgba(255,255,255,.2)}
+.lo-stage{color:rgba(241,243,255,.72)}
+.lo-stage:empty,.lo-sep:has(+ .lo-stage:empty){display:none}
+
+.lo-bar{position:absolute;left:0;right:0;bottom:0;height:3px;background:rgba(255,255,255,.05)}
+.lo-bar i{display:block;height:100%;width:calc(var(--pt-p) * 1%);background:linear-gradient(90deg,#5a8cff,#9fe4ff);box-shadow:0 0 16px rgba(159,228,255,.8);transition:width .3s ease-out}
+
+@keyframes lo-spin{to{transform:rotate(360deg)}}
+@keyframes lo-morph{
+  0%,100%{border-radius:50% 50% 50% 50%/50% 50% 50% 50%}
+  25%{border-radius:56% 44% 52% 48%/47% 56% 44% 53%}
+  50%{border-radius:46% 54% 44% 56%/55% 45% 55% 45%}
+  75%{border-radius:53% 47% 57% 43%/44% 53% 47% 56%}
+}
+@keyframes lo-float{0%,100%{transform:translateY(0)}50%{transform:translateY(-14px)}}
+@keyframes lo-d1{0%,100%{transform:translate(0,0) scale(1)}50%{transform:translate(120px,70px) scale(1.18)}}
+@keyframes lo-d2{0%,100%{transform:translate(0,0)}50%{transform:translate(-110px,-80px)}}
+@keyframes lo-rise{from{opacity:0;transform:translateY(24px)}to{opacity:1;transform:none}}
+@keyframes lo-pulse{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.35;transform:scale(.7)}}
+
+@media (max-width:600px){
+  .lo-brand{top:18px;left:20px;font-size:13px}
+  .lo-code{letter-spacing:2.5px}
+}
+@media (prefers-reduced-motion:reduce){
+  .pt-root *,.pt-root *::before,.pt-root *::after{animation:none!important;transition-duration:.01ms!important}
+}
+</style>
+</head>
+<body>
+<div id="pt-root" class="pt-root" role="status" aria-live="polite" aria-label="กำลังโหลดหน้า กรุณารอสักครู่" aria-hidden="true">
+  <div class="lo-bg" aria-hidden="true"><i class="lo-b1"></i><i class="lo-b2"></i><i class="lo-b3"></i></div>
+
+  <div class="lo-brand" aria-hidden="true">
+    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#f1f3ff" stroke-width="1.6"><circle cx="12" cy="12" r="9"/><path d="M3.5 13.5c3 1.6 5.5-1.6 8.5 0s5.5-1.6 8.5 0"/></svg>
+    Master AOI
+  </div>
+
+  <div class="lo-orb" aria-hidden="true">
+    <div class="lo-glow"></div>
+    <div class="lo-orbit"><div><span></span></div></div>
+    <div class="lo-glass">
+      <div class="lo-liquid"><i class="lo-wave lo-w1"></i><i class="lo-wave lo-w2"></i></div>
+      <i class="lo-spec"></i><i class="lo-spec lo-spec2"></i>
+      <div class="lo-val"><span data-pt-pct>0</span><small>%</small></div>
+    </div>
+  </div>
+
+  <div class="lo-text">
+    <div class="lo-code" data-pt-code>MOD-01 // BOARD &amp; RACK</div>
+    <div class="lo-title" data-pt-route>Master Board</div>
+    <p class="lo-sub" data-pt-sub>กำลังเตรียมข้อมูลบอร์ดและตำแหน่ง Rack</p>
+    <div class="lo-pill">
+      <span class="lo-dot" aria-hidden="true"></span>
+      <span data-pt-status>กำลังปรับเทียบ • CALIBRATING</span>
+      <span class="lo-sep" aria-hidden="true"></span>
+      <span class="lo-stage" data-pt-stage></span>
+    </div>
+  </div>
+
+  <div class="lo-bar" aria-hidden="true"><i></i></div>
+</div>
+
+<script>
+{
+  // Boot API: the same window.__pt contract as SmfLayout.astro, so PageTransition.tsx can drive it.
+  const r = document.getElementById('pt-root');
+  const pct = r.querySelector('[data-pt-pct]');
+  const T = {
+    boot: true,
+    p: 0,
+    set(v) {
+      T.p = v;
+      r.style.setProperty('--pt-p', v.toFixed(1));
+      if (pct) pct.textContent = Math.round(v);
+    },
+  };
+  window.__pt = T;
+  r.setAttribute('aria-hidden', 'false');
+  requestAnimationFrame(() => requestAnimationFrame(() => { if (T.boot) r.classList.add('pt-on'); }));
+
+  // DEMO ONLY: loops 0 -> 100% so the screen can be previewed on its own.
+  // Delete this block when the markup moves into SmfLayout.astro.
+  const setText = (k, t) => { const el = r.querySelector('[data-pt-' + k + ']'); if (el) el.textContent = t; };
+  const stages = [[0, 'เชื่อมต่อ Master_AoI'], [34, 'โหลดตำแหน่ง Rack'], [72, 'จัดผังบอร์ด']];
+  let p = 0, hold = 0;
+  setInterval(() => {
+    if (p >= 100) {
+      if (++hold > 18) {
+        p = 0; hold = 0;
+        r.classList.remove('pt-done');
+        setText('status', 'กำลังปรับเทียบ • CALIBRATING');
+      }
+    } else {
+      p = Math.min(100, p + (p < 30 ? 1.8 : p < 70 ? 1.1 : p < 90 ? 0.6 : 1.4));
+      if (p >= 100) {
+        r.classList.add('pt-done');
+        setText('status', 'พร้อมใช้งาน • READY');
+      }
+    }
+    T.set(p);
+    setText('stage', p >= 100 ? 'ทุกอย่างพร้อม' : stages.filter((s) => p >= s[0]).pop()[1]);
+  }, 90);
+}
+</script>
+</body>
+</html>

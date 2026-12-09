@@ -3,7 +3,7 @@
  * Test: AOI Program Tracker — 403 Direct Creation Guard, Master Board Live Sync (D / GD),
  * Stage Updates, Metadata Updates, Optimistic Concurrency, Side Sort & Undo
  * Run in Docker:
- *   docker exec -w /var/www/html/aoi-web-php php_app_web php tests/program-stage-interactive-test.php
+ *   docker exec -w /var/www/html/master_aoi php_app_web php tests/program-stage-interactive-test.php
  */
 
 declare(strict_types=1);
@@ -13,6 +13,8 @@ if (php_sapi_name() !== 'cli') {
     exit('CLI only');
 }
 
+// Deliberate deviation from AOI: protect the real database (Master_AoI); needs AOI_DB_NAME = a throwaway DB.
+require_once __DIR__ . '/require-test-db.php';
 require_once __DIR__ . '/../config/database.php';
 require_once __DIR__ . '/../includes/admin-auth.php';
 require_once __DIR__ . '/../includes/programs-data.php';

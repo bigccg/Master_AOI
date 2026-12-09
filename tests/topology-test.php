@@ -19,7 +19,7 @@
  * Needs DB_HOST / DB_PORT / DB_USER / DB_PASS with CREATE / DROP DATABASE (root in docker-compose). Takes 1-2 minutes.
  * Browser-side rendering (clicks, focus, the manager's JS) is NOT covered here.
  *
- *   docker exec php_app_web php /var/www/html/aoi-web-php/tests/topology-test.php
+ *   docker exec php_app_web php /var/www/html/master_aoi/tests/topology-test.php
  */
 
 declare(strict_types=1);
@@ -60,8 +60,13 @@ $now          = new DateTimeImmutable('now', new DateTimeZone(CODE_TZ));
 $prefix       = sprintf('%s-%s-%s-', CODE_PREFIX, $now->format('y'), $now->format('m'));
 $password     = 'Test-' . bin2hex(random_bytes(6));
 $hash         = password_hash($password, PASSWORD_DEFAULT);
+// An empty admin config in a temp file, used through AOI_ADMIN_CONFIG: the test never rewrites
+// config/admin.php (a run killed half-way once left its stand-in there, which got committed).
+$adminCfgFile = tempnam(sys_get_temp_dir(), 'aoi-admin-cfg-');
+file_put_contents($adminCfgFile, "<?php return ['admin_password' => '', 'allowed_ips' => [], 'mode' => 'ip_or_password'];\n");
 
-register_shutdown_function(static function () use (&$databases, &$cleanup, &$servers, $sessDir): void {
+register_shutdown_function(static function () use (&$databases, &$cleanup, &$servers, $sessDir, $adminCfgFile): void {
+    @unlink($adminCfgFile);
     foreach ($servers as $s) {
         if (is_resource($s['proc'])) {
             proc_terminate($s['proc']);
@@ -254,7 +259,7 @@ final class WebClient
         }
         $ctx  = stream_context_create(['http' => [
             'method' => $method, 'header' => implode("\r\n", $headers), 'content' => $content,
-            'ignore_errors' => true, 'follow_location' => 0, 'timeout' => 30,
+            'ignore_errors' => true, 'follow_location' => 0, 'timeout' => 120,   // first request runs every migration (AOI + SPI tables) on a fresh test DB
         ]]);
         $body = (string)@file_get_contents($this->base . $path, false, $ctx);
         $head = $http_response_header ?? [];
@@ -278,17 +283,16 @@ final class WebClient
     public function post(string $path, array $form): array { return $this->request('POST', $path, $form); }
     public function postJson(string $path, array $data): array { return $this->request('POST', $path, null, $data); }
 
-    public function csrf(string $path = '/'): string
+    public function csrf(string $path = '/api/bootstrap.php'): string
     {
-        $html = $this->get($path)['body'];
-        return preg_match('/window\.csrfToken = "([0-9a-f]+)"/', $html, $m) ? $m[1] : '';
+        $res = $this->get($path);
+        return is_array($res['json']) ? (string)($res['json']['data']['csrfToken'] ?? '') : '';
     }
 
     public function signIn(string $password): array
     {
-        $html  = $this->get('/admin.php')['body'];
-        $token = preg_match('/name="csrf" value="([0-9a-f]+)"/', $html, $m) ? $m[1] : '';
-        return $this->post('/admin.php', ['csrf' => $token, 'action' => 'login', 'password' => $password]);
+        $token = $this->csrf('/api/bootstrap.php');
+        return $this->postJson('/api/admin_auth.php', ['csrf' => $token, 'action' => 'login', 'password' => $password]);
     }
 }
 
@@ -419,7 +423,7 @@ try {
     $cases = [
         'zone key ซ้ำ (General)'                 => [apply($pdo, 'zone_create', ['zone_key' => 'General', 'label' => 'x']), 'zone_key'],
         'zone key ซ้ำต่างแค่ตัวพิมพ์ (gEnErAl)'    => [apply($pdo, 'zone_create', ['zone_key' => 'gEnErAl', 'label' => 'x']), 'zone_key'],
-        'zone key ว่าง'                          => [apply($pdo, 'zone_create', ['zone_key' => '', 'label' => 'x']), 'zone_key'],
+        'zone key ว่าง (เมื่อ label ว่าง)'        => [apply($pdo, 'zone_create', ['zone_key' => '', 'label' => '']), 'zone_key'],
         'zone key มีขีด (bad-key)'               => [apply($pdo, 'zone_create', ['zone_key' => 'bad-key', 'label' => 'x']), 'zone_key'],
         'zone key มีช่องว่าง'                     => [apply($pdo, 'zone_create', ['zone_key' => 'a b', 'label' => 'x']), 'zone_key'],
         'zone key ภาษาไทย'                       => [apply($pdo, 'zone_create', ['zone_key' => 'โซน', 'label' => 'x']), 'zone_key'],
@@ -436,13 +440,11 @@ try {
         'prefix 4 ตัว (ABCD)'                    => [apply($pdo, 'sheet_create', ['zone_key' => 'AIXZ', 'sheet_key' => 'Q1', 'label' => 'x', 'shelf_prefix' => 'ABCD', 'dot_color' => 'bg-sky-500']), 'shelf_prefix'],
         'สีนอก palette (class อิสระ)'             => [apply($pdo, 'sheet_create', ['zone_key' => 'AIXZ', 'sheet_key' => 'Q1', 'label' => 'x', 'shelf_prefix' => 'QA', 'dot_color' => 'bg-red-500" onclick="x']), 'dot_color'],
         'โซนปลายทางไม่มีอยู่'                     => [apply($pdo, 'sheet_create', ['zone_key' => 'Nope', 'sheet_key' => 'Q1', 'label' => 'x', 'shelf_prefix' => 'QA', 'dot_color' => 'bg-sky-500']), 'zone_key'],
-        'แก้ prefix ภายหลัง (CD300 → ZZ)'          => [apply($pdo, 'sheet_update', ['sheet_key' => 'CD300', 'shelf_prefix' => 'ZZ']), 'shelf_prefix'],
+        'แก้ prefix รูปแบบผิด (CD300 → A1)'       => [apply($pdo, 'sheet_update', ['sheet_key' => 'CD300', 'shelf_prefix' => 'A1']), 'shelf_prefix'],
     ];
     foreach ($cases as $label => [$r, $field]) {
         check("(ง) ปฏิเสธ: $label → 422 + field $field", rejected($r, 422, $field), json_encode($r, JSON_UNESCAPED_UNICODE));
     }
-    $rSamePrefix = apply($pdo, 'sheet_create', ['zone_key' => 'AIXZ', 'sheet_key' => 'CD200_Gen', 'label' => 'CD200 Gen', 'shelf_prefix' => 'CD', 'dot_color' => 'bg-sky-500']);
-    check('(ง) อนุญาตให้ใช้ prefix เดียวกันข้ามชีตได้ (เช่น CD สำหรับ CD200_Gen และ CD300)', $rSamePrefix['success'] === true);
     check('(ง) action ไม่รู้จัก → 400 / unknown action', rejected(apply($pdo, 'zone_rename', ['zone_key' => 'AIXZ']), 400));
     check('(ง) ไม่พบโซน / ชีต → 404 / missing zone or sheet',
         rejected(apply($pdo, 'zone_update', ['zone_key' => 'Nope', 'label' => 'x']), 404) && rejected(apply($pdo, 'sheet_delete', ['sheet_key' => 'Nope']), 404));
@@ -466,9 +468,14 @@ try {
             ['action' => 'update', 'entity_type' => 'zone', 'entity_key' => 'AIXZ', 'nb' => 0, 'na' => 0, 'ip' => '127.0.0.1'],
             ['action' => 'create', 'entity_type' => 'sheet', 'entity_key' => 'Ax_1', 'nb' => 1, 'na' => 0, 'ip' => '127.0.0.1'],
         ], json_encode($audit));
+    $rSamePrefix = apply($pdo, 'sheet_create', ['zone_key' => 'AIXZ', 'sheet_key' => 'CD200_Gen', 'label' => 'CD200 Gen', 'shelf_prefix' => 'CD', 'dot_color' => 'bg-sky-500']);
+    check('(ง) อนุญาตให้ใช้ prefix เดียวกันข้ามชีตได้ (เช่น CD สำหรับ CD200_Gen และ CD300)', $rSamePrefix['success'] === true);
 
     // ── HTTP ───────────────────────────────────
     section('(ข) (ค) (จ) (ช) (ซ) (ญ) ผ่านเว็บ: php -S + ฐานข้อมูลทดสอบ / over HTTP against a test database');
+
+    putenv("AOI_ADMIN_CONFIG=$adminCfgFile"); // inherited by the test servers (startServer passes getenv())
+    adminConfig(true);
 
     $webDb   = newDb('web');
     $base    = startServer('admin', ['AOI_DB_NAME' => $webDb, 'AOI_ADMIN_PASSWORD_HASH' => $hash]);
@@ -481,19 +488,29 @@ try {
 
     $user = new WebClient($base);
     $page = $user->get('/?zone=General&sheet=B200_Gen');
-    $csrf = preg_match('/window\.csrfToken = "([0-9a-f]+)"/', $page['body'], $m) ? $m[1] : '';
-    check('GET index.php: 200 + CSRF token', $page['status'] === 200 && $csrf !== '', "status={$page['status']}");
-    preg_match_all('/id="tab-([A-Za-z0-9_]+)"/', $page['body'], $tabs);
-    check('(ข) แท็บชีตเดิมครบ เรียงเหมือนเดิม / tabs as before', $tabs[1] === ['ALL', 'CD300', 'A150_Gen', 'B200_Gen', 'C250_Gen'], implode(',', $tabs[1]));
+    $boot = $user->get('/api/bootstrap.php');
+    $csrf = is_array($boot['json']) ? (string)($boot['json']['data']['csrfToken'] ?? '') : '';
+    check('GET /: 200 (Astro shell) + GET api/bootstrap.php: 200 + CSRF token',
+        $page['status'] === 200 && str_contains($page['body'], '<astro-island') && $boot['status'] === 200 && $csrf !== '',
+        "page={$page['status']} boot={$boot['status']}");
+    $sd = $user->get('/api/sheet_data.php?zone=General&sheet=B200_Gen');
+    $tabKeys = array_column($sd['json']['data']['zone_sheets'] ?? [], 'key');
+    $tabDots = array_column($sd['json']['data']['zone_sheets'] ?? [], 'dot', 'key');
+    check('(ข) แท็บชีตเดิมครบ เรียงเหมือนเดิม / tabs as before',
+        $tabKeys === ['CD300', 'A150_Gen', 'B200_Gen', 'C250_Gen'], implode(',', $tabKeys));
     check('(ข) จุดสีแท็บเดิม / tab colours as before',
-        str_contains($page['body'], 'inline-block bg-lime-500') && str_contains($page['body'], 'inline-block bg-emerald-500') && str_contains($page['body'], 'inline-block bg-amber-400') && str_contains($page['body'], 'inline-block bg-yellow-400'));
-    check('(ข) ตัวเลือกโซนเดิม / zone selector as before',
-        str_contains($page['body'], '>ทั่วไป / General (4 ชีต)</option>') && str_contains($page['body'], '>AIXZ / โซน AIXZ (ยังไม่มีชีต / No sheets)</option>') && str_contains($page['body'], '>Automotive (ยังไม่มีชีต / No sheets)</option>'));
-    check('JS ได้ topology จากฐานข้อมูล (window.TOPOLOGY) และไม่มี window.ZONES / SHEETS เดิม',
-        str_contains($page['body'], 'window.TOPOLOGY = {"defaultZone":"General"') && !str_contains($page['body'], 'window.ZONES') && !str_contains($page['body'], 'window.SHEETS'));
-    check('(ช) ผู้ใช้ทั่วไป: ไม่มีปุ่ม/หน้าจัดการ แต่มีลิงก์เข้าสู่ระบบผู้ดูแล / regular user: no manager, only the sign-in link',
-        !str_contains($page['body'], 'id="tm-open-btn"') && !str_contains($page['body'], 'id="topology-manager"') && !str_contains($page['body'], 'topology-manager.js')
-        && str_contains($page['body'], 'href="admin.php?zone=General&amp;sheet=B200_Gen"'));
+        $tabDots === ['CD300' => 'bg-lime-500', 'A150_Gen' => 'bg-yellow-400', 'B200_Gen' => 'bg-emerald-500', 'C250_Gen' => 'bg-amber-400'],
+        json_encode($tabDots));
+    $topoBoot = $boot['json']['data']['topology'] ?? [];
+    check('(ข) ตัวเลือกโซนเดิมจาก database / zone selector from DB',
+        ($topoBoot['defaultZone'] ?? '') === 'General'
+        && ($topoBoot['zoneOrder'] ?? []) === ['General', 'AIXZ', 'Automotive']
+        && count($topoBoot['zones']['General']['sheets'] ?? []) === 4
+        && ($topoBoot['zones']['AIXZ']['sheets'] ?? null) === []
+        && ($topoBoot['zones']['Automotive']['sheets'] ?? null) === []);
+    $adminShim = $user->get('/admin.php?zone=General&sheet=B200_Gen');
+    check('(ช) ผู้ใช้ทั่วไป: is_admin=false และ admin.php redirect ไป admin.html',
+        ($boot['json']['data']['isAdmin'] ?? null) === false && $adminShim['status'] === 302 && $adminShim['location'] === 'admin.html?zone=General&sheet=B200_Gen');
 
     $form = static fn(array $over = []): array => array_merge([
         'csrf' => $csrf, 'action' => 'save', 'id' => '0', 'code' => '', 'zone' => 'General', 'sheet' => 'B200_Gen', 'shelf' => 'B1',
@@ -517,20 +534,23 @@ try {
 
     // (ช) sign-in
     $admin  = new WebClient($base);
-    $admin->get('/admin.php');
+    $admin->get('/api/bootstrap.php');
     $cookie0 = $admin->cookie;
     $wrong   = $admin->signIn('wrong-password');
-    check('(ช) รหัสผ่านผิด → 401 + ข้อความบอกจำนวนครั้งที่เหลือ / wrong password', $wrong['status'] === 401 && str_contains($wrong['body'], 'ลองได้อีก 4 ครั้ง'), "status={$wrong['status']}");
+    check('(ช) รหัสผ่านผิด → 401 + ข้อความบอกจำนวนครั้งที่เหลือ / wrong password',
+        $wrong['status'] === 401 && str_contains((string)($wrong['json']['error'] ?? ''), 'ลองได้อีก 4 ครั้ง'), "status={$wrong['status']} {$wrong['body']}");
     $ok = $admin->signIn($password);
-    check('(ช) รหัสผ่านถูก → 303 ไปหน้าหลักพร้อม manage=1', $ok['status'] === 303 && $ok['location'] === 'index.php?manage=1', "status={$ok['status']} location={$ok['location']}");
+    check('(ช) รหัสผ่านถูก → 200 + success=true + is_admin=true via api/admin_auth.php',
+        $ok['status'] === 200 && ($ok['json']['success'] ?? null) === true && ($ok['json']['is_admin'] ?? null) === true, "status={$ok['status']} {$ok['body']}");
     check('(ช) session_regenerate_id หลังล็อกอิน (cookie เปลี่ยน) / session id regenerated', $cookie0 !== '' && $admin->cookie !== '' && $admin->cookie !== $cookie0);
-    $landing = $admin->get('/' . $ok['location']);   // php -S router used to answer /index.php with an empty page
-    check('(ช) หน้าที่ redirect ไป (/index.php?manage=1) แสดงหน้าหลักพร้อมหน้าจัดการ', $landing['status'] === 200 && str_contains($landing['body'], 'id="topology-manager"'),
-        "status={$landing['status']} bytes=" . strlen($landing['body']));
-    $adminPage = $admin->get('/?zone=General&sheet=ALL');
-    $adminCsrf = preg_match('/window\.csrfToken = "([0-9a-f]+)"/', $adminPage['body'], $m) ? $m[1] : '';
-    check('(ช) ผู้ดูแลเห็นปุ่มจัดการ หน้าต่างจัดการ และสคริปต์ / administrator gets the manager',
-        str_contains($adminPage['body'], 'id="tm-open-btn"') && str_contains($adminPage['body'], 'id="topology-manager"') && str_contains($adminPage['body'], 'components/topology-manager.js'));
+    $idxShim = $admin->get('/index.php?manage=1');
+    check('(ช) legacy index.php?manage=1 redirect ไป index.html?manage=1 และหน้าหลักตอบ 200',
+        $idxShim['status'] === 302 && $idxShim['location'] === 'index.html?manage=1' && $admin->get('/index.html')['status'] === 200,
+        "status={$idxShim['status']} location={$idxShim['location']}");
+    $adminBoot = $admin->get('/api/bootstrap.php');
+    $adminCsrf = is_array($adminBoot['json']) ? (string)($adminBoot['json']['data']['csrfToken'] ?? '') : '';
+    check('(ช) ผู้ดูแล: bootstrap ยืนยัน is_admin=true และได้ admin CSRF token',
+        $adminBoot['status'] === 200 && ($adminBoot['json']['data']['isAdmin'] ?? null) === true && $adminCsrf !== '', $adminBoot['body']);
     $badCsrf = $admin->postJson('/api/topology.php', ['csrf' => str_repeat('0', 32), 'action' => 'zone_create', 'zone_key' => 'Hack', 'label' => 'x']);
     $noCsrf  = $admin->postJson('/api/topology.php', ['action' => 'zone_create', 'zone_key' => 'Hack', 'label' => 'x']);
     check('(ช) ล็อกอินแล้วแต่ CSRF ผิด / ไม่มี → 403 และไม่มีการเปลี่ยนแปลง', $badCsrf['status'] === 403 && $noCsrf['status'] === 403 && topoSnapshot($web) === $snap, $badCsrf['body']);
@@ -549,9 +569,11 @@ try {
     $api = static fn(array $data): array => $admin->postJson('/api/topology.php', ['csrf' => $adminCsrf] + $data);
     $z = $api(['action' => 'zone_create', 'zone_key' => 'Plant2', 'label' => 'โรงงาน 2 / Plant 2', 'short_label' => 'Plant 2']);
     check('(ค) เพิ่มโซน Plant2 → 201 + topology ใหม่ในคำตอบ', $z['status'] === 201 && isset($z['json']['topology']['zones']['Plant2']), $z['body']);
-    $p2 = $user->get('/?zone=Plant2');
-    check('(ค) โซนใหม่ยังไม่มีชีต: แสดง empty state เดิม / a new zone shows the existing empty state',
-        str_contains($p2['body'], 'โซน Plant2 ยังไม่มีชีตในระบบ / No sheets configured in Plant2 zone') && str_contains($p2['body'], '>โรงงาน 2 / Plant 2 (ยังไม่มีชีต / No sheets)</option>'));
+    $p2Data = $user->get('/api/sheet_data.php?zone=Plant2');
+    $p2Boot = $user->get('/api/bootstrap.php');
+    check('(ค) โซนใหม่ยังไม่มีชีต: API คืน has_sheets=false และ topology มี Plant2',
+        $p2Data['status'] === 200 && ($p2Data['json']['data']['zone'] ?? '') === 'Plant2' && ($p2Data['json']['data']['has_sheets'] ?? null) === false
+        && ($p2Boot['json']['data']['topology']['zones']['Plant2']['label'] ?? '') === 'โรงงาน 2 / Plant 2' && ($p2Boot['json']['data']['topology']['zones']['Plant2']['sheets'] ?? null) === []);
     $s = $api(['action' => 'sheet_create', 'zone_key' => 'Plant2', 'sheet_key' => 'P2_A', 'label' => 'P2 A', 'shelf_prefix' => 'PA', 'dot_color' => 'bg-sky-500']);
     check('(ค) เพิ่มชีต P2_A (prefix PA) → 201', $s['status'] === 201 && ($s['json']['topology']['sheets']['P2_A']['prefix'] ?? '') === 'PA', $s['body']);
     $r3 = $user->post('/api/save.php', $form(['zone' => 'Plant2', 'sheet' => 'P2_A', 'shelf' => 'PA1']));
@@ -561,9 +583,10 @@ try {
         rows($web, "SELECT zone, sheet, shelf, mag_slot FROM boards WHERE code = '{$prefix}003'") === [['zone' => 'Plant2', 'sheet' => 'P2_A', 'shelf' => 'PA1', 'mag_slot' => 'Magazine 1st · Slot 1']]);
     $cap = $user->post('/api/save.php', $form(['zone' => 'Plant2', 'sheet' => 'P2_A', 'shelf' => 'PA51']));
     check('(ค) ชีตใหม่เริ่มต้นมี 1 Magazine: PA51 เกินความจุ → 422', $cap['status'] === 422 && str_contains($cap['body'], 'PA50'), $cap['body']);
-    $p2 = $user->get('/?zone=Plant2&sheet=P2_A');
-    check('(ค) หน้าโซนใหม่: มีแท็บ P2_A, ตัวเลือกโซน (1 ชีต), ปุ่มเพิ่มบอร์ดใช้ได้',
-        str_contains($p2['body'], 'id="tab-P2_A"') && str_contains($p2['body'], '>โรงงาน 2 / Plant 2 (1 ชีต)</option>') && str_contains($p2['body'], 'aria-disabled="false" title="เพิ่มข้อมูลบอร์ดลงในชีต P2_A'));
+    $p2 = $user->get('/api/sheet_data.php?zone=Plant2&sheet=P2_A');
+    check('(ค) API โซนใหม่: มีแท็บ P2_A, ปุ่มเพิ่ม Magazine ใช้ได้',
+        $p2['status'] === 200 && array_column($p2['json']['data']['zone_sheets'] ?? [], 'key') === ['P2_A']
+        && ($p2['json']['data']['sheet'] ?? '') === 'P2_A' && ($p2['json']['data']['rack']['can_add_mag'] ?? null) === true);
 
     // (จ) records protect a sheet; disabling keeps them reachable
     $snap = topoSnapshot($web);
@@ -576,25 +599,29 @@ try {
     $off = $api(['action' => 'sheet_update', 'sheet_key' => 'B200_Gen', 'is_active' => 0]);
     check('(จ) ปิดใช้งาน B200_Gen → 200', $off['status'] === 200 && ($off['json']['topology']['sheets']['B200_Gen']['active'] ?? null) === false, $off['body']);
     check('(จ) เรคอร์ดยังอยู่ครบ / records intact', (int)$web->query("SELECT COUNT(*) FROM boards WHERE sheet = 'B200_Gen'")->fetchColumn() === 1);
-    $all = $user->get('/?zone=General&sheet=ALL');
-    preg_match_all('/id="tab-([A-Za-z0-9_]+)"/', $all['body'], $tabs);
-    check('(จ) ไม่โผล่ในแท็บ และไม่นับเป็นตัวเลือก (3 ชีต) / no tab, not counted',
-        $tabs[1] === ['ALL', 'CD300', 'A150_Gen', 'C250_Gen'] && str_contains($all['body'], '>ทั่วไป / General (3 ชีต)</option>'), implode(',', $tabs[1]));
-    check('(จ) แต่ยังนับในทุกขนาด (ALL = 2 รายการ) / still counted in All Size', (bool)preg_match('/id="tab-ALL".*?tab-count[^>]*>2</s', $all['body']));
+    $all = $user->get('/api/sheet_data.php?zone=General&sheet=ALL');
+    $allTabs = array_column($all['json']['data']['zone_sheets'] ?? [], 'key');
+    check('(จ) ไม่โผล่ในแท็บ และเหลือ 3 แท็บชีต / no tab for disabled sheet',
+        $allTabs === ['CD300', 'A150_Gen', 'C250_Gen'], implode(',', $allTabs));
+    check('(จ) แต่ยังนับในทุกขนาด (ALL = 2 รายการ) / still counted in All Size', ($all['json']['data']['tab_counts']['ALL'] ?? 0) === 2);
     $add = $user->post('/api/save.php', $form(['shelf' => 'B2']));
     check('(จ) เพิ่มเรคอร์ดใหม่ในชีตที่ปิด → 422 + INACTIVE_SHEET_INSERT_ERROR', $add['status'] === 422 && ($add['json']['errors'] ?? []) === [INACTIVE_SHEET_INSERT_ERROR], $add['body']);
     $mag = $user->post('/api/magazine.php', ['csrf' => $csrf, 'zone' => 'General', 'sheet' => 'B200_Gen', 'magazines' => '1']);
     check('(จ) เพิ่ม Magazine ในชีตที่ปิด → 400 + INACTIVE_SHEET_MAGAZINE_ERROR', $mag['status'] === 400 && ($mag['json']['message'] ?? '') === INACTIVE_SHEET_MAGAZINE_ERROR, $mag['body']);
-    $direct = $user->get('/?zone=General&sheet=B200_Gen');
-    check('(จ) ลิงก์ตรงยังเปิดได้: ดูได้อย่างเดียว + ปุ่มเพิ่มบอร์ดปิดพร้อมเหตุผล',
-        $direct['status'] === 200 && str_contains($direct['body'], 'window.initialSheet = "B200_Gen"') && str_contains($direct['body'], 'ชีต B200_Gen ถูกปิดใช้งาน · ดูได้อย่างเดียว')
-        && str_contains($direct['body'], 'disabled aria-disabled="true" title="' . h(INACTIVE_SHEET_INSERT_ERROR) . '"'), "status={$direct['status']}");
+    $direct = $user->get('/api/sheet_data.php?zone=General&sheet=B200_Gen');
+    $bOff   = $user->get('/api/bootstrap.php');
+    check('(จ) ลิงก์ตรงยังเปิดได้: B200_Gen active=false + add_mag_note ตรงกับ INACTIVE_SHEET_MAGAZINE_ERROR',
+        $direct['status'] === 200 && ($direct['json']['data']['sheet'] ?? '') === 'B200_Gen'
+        && ($bOff['json']['data']['topology']['sheets']['B200_Gen']['active'] ?? null) === false
+        && ($direct['json']['data']['rack']['can_add_mag'] ?? null) === false
+        && ($direct['json']['data']['rack']['add_mag_note'] ?? '') === INACTIVE_SHEET_MAGAZINE_ERROR, "status={$direct['status']}");
     $search = $user->get('/api/boards.php?zone=General&sheet=B200_Gen&search=TEST-HTTP');
     check('(จ) ค้นหาตาม URL ตรงยังได้เรคอร์ด / search by URL still returns it', ($search['json']['total'] ?? 0) === 1 && ($search['json']['sheet'] ?? '') === 'B200_Gen', $search['body']);
-    $csv = $user->get('/?zone=General&sheet=B200_Gen&export=1');
+    $csv = $user->get('/api/export.php?zone=General&sheet=B200_Gen&export=1');
     check('(จ) (ญ) export CSV ของชีตที่ปิดยังได้เรคอร์ด', str_contains($csv['body'], $prefix . '001') && str_contains($csv['body'], 'Number Code'), substr($csv['body'], 0, 200));
     $on = $api(['action' => 'sheet_update', 'sheet_key' => 'B200_Gen', 'is_active' => 1]);
-    check('(จ) เปิดใช้งานกลับ → กลับมาในแท็บ', $on['status'] === 200 && str_contains($user->get('/?zone=General')['body'], 'id="tab-B200_Gen"'));
+    $afterOn = $user->get('/api/sheet_data.php?zone=General');
+    check('(จ) เปิดใช้งานกลับ → กลับมาในแท็บ', $on['status'] === 200 && in_array('B200_Gen', array_column($afterOn['json']['data']['zone_sheets'] ?? [], 'key'), true));
 
     $e1 = $api(['action' => 'sheet_create', 'zone_key' => 'Plant2', 'sheet_key' => 'P2_Empty', 'label' => 'Empty', 'shelf_prefix' => 'PE', 'dot_color' => 'bg-lime-500']);
     $web->exec("INSERT INTO sheet_magazines (sheet, magazines) VALUES ('P2_Empty', 3)");
@@ -605,10 +632,9 @@ try {
     check('(จ) ลบชีตที่ไม่มีเรคอร์ดได้ และล้างแถว sheet_magazines', $delOk['status'] === 200
         && (int)$web->query("SELECT COUNT(*) FROM sheets WHERE sheet_key = 'P2_Empty'")->fetchColumn() === 0
         && (int)$web->query("SELECT COUNT(*) FROM sheet_magazines WHERE sheet = 'P2_Empty'")->fetchColumn() === 0, $delOk['body']);
-    $gone = $user->get('/?zone=AIXZ&sheet=P2_Empty');
     $goneApi = $user->get('/api/sheet_data.php?zone=AIXZ&sheet=P2_Empty');
     check('(จ) URL ไปชีตที่ถูกลบ fallback เป็น ALL ไม่พัง / link to a deleted sheet falls back',
-        $gone['status'] === 200 && str_contains($gone['body'], 'window.initialSheet = "ALL"') && ($goneApi['json']['data']['sheet'] ?? '') === 'ALL', "status={$gone['status']}");
+        $goneApi['status'] === 200 && ($goneApi['json']['data']['sheet'] ?? '') === 'ALL', "status={$goneApi['status']}");
 
     $zOff = $api(['action' => 'zone_update', 'zone_key' => 'Plant2', 'is_active' => 0]);
     check('(จ) ปิดโซนที่ยังมีชีต active → 409', $zOff['status'] === 409 && str_contains($zOff['body'], 'P2_A'), $zOff['body']);
@@ -618,11 +644,12 @@ try {
     $enOff = $api(['action' => 'sheet_update', 'sheet_key' => 'P2_A', 'is_active' => 1]);
     check('(จ) ปิดชีตหมดแล้วปิดโซนได้; เพิ่มชีตในโซนที่ปิด → 422; เปิดชีตในโซนที่ปิด → 409',
         $zOff['status'] === 200 && $inOff['status'] === 422 && isset($inOff['json']['field_errors']['zone_key']) && $enOff['status'] === 409, $zOff['body'] . $inOff['body'] . $enOff['body']);
-    $zLink = $user->get('/?zone=Plant2&sheet=P2_A');
-    check('(จ) โซน + ชีตที่ปิด: ลิงก์ตรงยังเปิดดูได้ แต่ไม่อยู่ในตัวเลือกโซนของผู้อื่น',
-        $zLink['status'] === 200 && str_contains($zLink['body'], 'window.initialZone = "Plant2"') && str_contains($zLink['body'], 'โซนนี้ถูกปิดใช้งาน · ดูได้อย่างเดียว')
-        && !str_contains($user->get('/?zone=General')['body'], 'value="Plant2"'));
-    $csv = $user->get('/?zone=Plant2&sheet=P2_A&export=1');
+    $zLink = $user->get('/api/sheet_data.php?zone=Plant2&sheet=P2_A');
+    $bLink = $user->get('/api/bootstrap.php');
+    check('(จ) โซน + ชีตที่ปิด: ลิงก์ตรงยังเปิดดูได้ แต่ active=false',
+        $zLink['status'] === 200 && ($zLink['json']['data']['zone'] ?? '') === 'Plant2'
+        && ($bLink['json']['data']['topology']['zones']['Plant2']['active'] ?? null) === false);
+    $csv = $user->get('/api/export.php?zone=Plant2&sheet=P2_A&export=1');
     check('(ญ) export CSV ของโซน/ชีตที่ปิดยังได้เรคอร์ด', str_contains($csv['body'], $prefix . '003'));
 
     $zDel = $api(['action' => 'zone_delete', 'zone_key' => 'Plant2']);
@@ -633,8 +660,9 @@ try {
     check('(จ) ลบโซนที่ไม่มีชีตแต่มีเรคอร์ดที่บันทึกด้วยโซนนี้ → 409', $zDel['status'] === 409 && str_contains($zDel['body'], 'ใช้ปิดใช้งานแทน'), $zDel['body']);
     $web->exec("DELETE FROM boards WHERE code = '{$prefix}900'");
     $zDel = $api(['action' => 'zone_delete', 'zone_key' => 'Ghost']);
-    $ghost = $user->get('/?zone=Ghost');
-    check('(จ) ลบโซนว่างได้ และ URL ไปโซนที่ถูกลบ fallback เป็น General', $zDel['status'] === 200 && $ghost['status'] === 200 && str_contains($ghost['body'], 'window.initialZone = "General"'), $zDel['body']);
+    $ghost = $user->get('/api/sheet_data.php?zone=Ghost');
+    check('(จ) ลบโซนว่างได้ และ URL ไปโซนที่ถูกลบ fallback เป็น General',
+        $zDel['status'] === 200 && $ghost['status'] === 200 && ($ghost['json']['data']['zone'] ?? '') === 'General', $zDel['body']);
     $gen = $api(['action' => 'zone_update', 'zone_key' => 'General', 'is_active' => 0]);
     $genDel = $api(['action' => 'zone_delete', 'zone_key' => 'General']);
     check('(ฉ) ผ่านเว็บ: ปิด / ลบ General → 409', $gen['status'] === 409 && $genDel['status'] === 409);
@@ -646,24 +674,21 @@ try {
     $xz = $api(['action' => 'zone_create', 'zone_key' => 'XssZone', 'label' => '<script>alert("z")</script>&\'', 'short_label' => '<b>s</b>']);
     $xs = $api(['action' => 'sheet_create', 'zone_key' => 'XssZone', 'sheet_key' => 'XssSheet', 'label' => '<img src=x onerror=alert(1)>', 'shelf_prefix' => 'XS', 'dot_color' => 'bg-sky-500']);
     $xPage = $user->get('/?zone=XssZone&sheet=XssSheet');
-    // the string as it must appear inside window.TOPOLOGY: JSON with JSON_HEX_TAG / JSON_HEX_AMP, never a raw tag
-    $tagSafe = static fn(string $s): string => substr((string)json_encode($s, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP), 1, -1);
     check('(ซ) สร้างโซน/ชีตชื่อมี <script> ได้ (เก็บตามที่พิมพ์)', $xz['status'] === 201 && $xs['status'] === 201, $xz['body'] . $xs['body']);
-    check('(ซ) HTML ไม่มี payload ดิบ / no raw payload in the page',
+    check('(ซ) HTML ไม่มี payload ดิบ / no raw payload in static shell',
         !str_contains($xPage['body'], '<script>alert("z")') && !str_contains($xPage['body'], '<img src=x onerror') && !str_contains($xPage['body'], '<b>s</b>'));
-    check('(ซ) ชื่อโซนถูก escape ในตัวเลือกโซนและป้ายหัวหน้า / escaped in the selector and header badge',
-        str_contains($xPage['body'], '&lt;script&gt;alert(&quot;z&quot;)&lt;/script&gt;&amp;&#039; (1 ชีต)</option>')
-        && str_contains($xPage['body'], 'โซน: &lt;script&gt;alert(&quot;z&quot;)&lt;/script&gt;&amp;&#039;</span>'));
-    check('(ซ) ชื่อชีตถูก escape ในแท็บ / escaped in the sheet tab', str_contains($xPage['body'], '<span class="tab-label">&lt;img src=x onerror=alert(1)&gt;</span>'));
-    check('(ซ) window.TOPOLOGY ใช้ \\u003C แทน < (ปิด <script> ไม่ได้) / JSON in <script> is tag-safe',
-        str_contains($xPage['body'], $tagSafe('<script>alert("z")</script>&')) && str_contains($xPage['body'], $tagSafe('<img src=x onerror=alert(1)>')),
-        preg_match('/(.{0,120}XssZone.{0,200})/', explode('window.TOPOLOGY = ', $xPage['body'])[1] ?? '', $m) ? $m[1] : 'no TOPOLOGY line');
+    $xBoot = $user->get('/api/bootstrap.php');
     $xData = $user->get('/api/sheet_data.php?zone=XssZone&sheet=XssSheet');
-    check('(ซ) API ส่งชื่อเป็น JSON string (หน้าเว็บแสดงผ่าน h() / textContent)', ($xData['json']['data']['zone_label'] ?? '') === '<script>alert("z")</script>&\'');
+    check('(ซ) Bootstrap & API ส่งชื่อเป็น JSON string (React render เป็น text เท่านั้น)',
+        ($xBoot['json']['data']['topology']['zones']['XssZone']['label'] ?? '') === '<script>alert("z")</script>&\''
+        && ($xBoot['json']['data']['topology']['sheets']['XssSheet']['label'] ?? '') === '<img src=x onerror=alert(1)>'
+        && ($xData['json']['data']['zone_label'] ?? '') === '<script>alert("z")</script>&\'');
+    check('(ซ) api/bootstrap.php: JSON_HEX_TAG / _AMP like window.TOPOLOGY (no raw < > &) / tag-safe JSON',
+        !str_contains($xBoot['body'], '<script>') && !str_contains($xBoot['body'], '<img') && str_contains($xBoot['body'], '\\u003Cscript\\u003E'), substr($xBoot['body'], 0, 300));
 
     // (ช) sign-out, lockout, fail closed
-    $out = $admin->post('/admin.php', ['csrf' => $adminCsrf, 'action' => 'logout', 'zone' => 'General', 'sheet' => 'ALL']);
-    check('(ช) ออกจากระบบ → 303 กลับหน้าหลัก', $out['status'] === 303 && $out['location'] === 'index.php?zone=General&sheet=ALL', "status={$out['status']} {$out['location']}");
+    $out = $admin->postJson('/api/admin_auth.php', ['csrf' => $adminCsrf, 'action' => 'logout']);
+    check('(ช) ออกจากระบบ → 200 + is_admin=false', $out['status'] === 200 && ($out['json']['success'] ?? null) === true && ($out['json']['is_admin'] ?? null) === false, "status={$out['status']} {$out['body']}");
     $after = $admin->postJson('/api/topology.php', ['csrf' => $adminCsrf, 'action' => 'zone_create', 'zone_key' => 'After', 'label' => 'x']);
     check('(ช) หลังออกจากระบบ POST → 401', $after['status'] === 401, $after['body']);
 
@@ -676,28 +701,30 @@ try {
     $lockedRight = $attacker->signIn($password);
     $fresh = new WebClient($base);
     $freshTry = $fresh->signIn($password);
-    check('(ช) ระหว่างล็อก: รหัสถูกก็เข้าไม่ได้ ทั้ง session เดิมและ session ใหม่จาก IP เดียวกัน', $lockedRight['status'] === 429 && $freshTry['status'] === 429 && !str_contains($freshTry['location'], 'manage'),
+    check('(ช) ระหว่างล็อก: รหัสถูกก็เข้าไม่ได้ ทั้ง session เดิมและ session ใหม่จาก IP เดียวกัน',
+        $lockedRight['status'] === 429 && $freshTry['status'] === 429 && ($freshTry['json']['is_admin'] ?? null) === false,
         "{$lockedRight['status']} {$freshTry['status']}");
     $throttle = sys_get_temp_dir() . "/aoi-$webDb-admin-" . sha1('127.0.0.1') . '.json';
     file_put_contents($throttle, json_encode(['fails' => [], 'until' => time() - 1]));   // as if the 5 minutes passed
     $later = $fresh->signIn($password);
-    check('(ช) พ้นเวลาล็อก: เข้าสู่ระบบได้ / after the lock expires sign-in works', $later['status'] === 303, "status={$later['status']}");
+    check('(ช) พ้นเวลาล็อก: เข้าสู่ระบบได้ / after the lock expires sign-in works', $later['status'] === 200 && ($later['json']['is_admin'] ?? null) === true, "status={$later['status']}");
 
     $noHash = startServer('nohash', ['AOI_DB_NAME' => $webDb], ['AOI_ADMIN_PASSWORD_HASH']);
     $badHash = startServer('badhash', ['AOI_DB_NAME' => $webDb, 'AOI_ADMIN_PASSWORD_HASH' => 'not-a-password-hash']);
     $snap = topoSnapshot($web);
     foreach (['ไม่ได้ตั้ง AOI_ADMIN_PASSWORD_HASH' => $noHash, 'ค่าไม่ใช่ password_hash()' => $badHash] as $label => $b) {
         $c = new WebClient($b);
-        $tok   = $c->csrf('/');
-        $login = $c->signIn($password);
+        $cBoot = $c->get('/api/bootstrap.php');
+        $tok   = is_array($cBoot['json']) ? (string)($cBoot['json']['data']['csrfToken'] ?? '') : '';
+        $login = $c->postJson('/api/admin_auth.php', ['csrf' => $tok, 'action' => 'login', 'password' => $password]);
+        $authGet = $c->get('/api/admin_auth.php');
         $get   = $c->get('/api/topology.php');
         $post  = $c->postJson('/api/topology.php', ['csrf' => $tok, 'action' => 'zone_create', 'zone_key' => 'Hack', 'label' => 'x']);
-        $setup = $c->get('/admin.php');
-        $home  = $c->get('/');
-        check("(ช) fail closed ($label): หน้า admin 503 + วิธีตั้งค่า, login ไม่ได้, API 503, ไม่มีลิงก์ผู้ดูแล",
-            $b !== '' && $setup['status'] === 503 && str_contains($setup['body'], 'admin-password-hash.php') && !str_contains($setup['body'], 'name="password"')
-            && $login['status'] === 503 && $get['status'] === 503 && $post['status'] === 503 && ($post['json']['errors'] ?? []) === [ADMIN_NOT_CONFIGURED_ERROR]
-            && !str_contains($home['body'], 'admin.php?') && !str_contains($home['body'], 'tm-open-btn'), "login={$login['status']} get={$get['status']} post={$post['status']} setup={$setup['status']}");
+        check("(ช) fail closed ($label): admin_auth configured=false, bootstrap isAdmin=false, login 503, API 503",
+            $b !== '' && ($cBoot['json']['data']['isAdmin'] ?? null) === false
+            && ($authGet['json']['configured'] ?? null) === false
+            && $login['status'] === 503 && $get['status'] === 503 && $post['status'] === 503 && ($post['json']['errors'] ?? []) === [ADMIN_NOT_CONFIGURED_ERROR],
+            "login={$login['status']} get={$get['status']} post={$post['status']}");
     }
     check('(ช) fail closed: ไม่มีการเปลี่ยนแปลง', topoSnapshot($web) === $snap);
 
@@ -715,6 +742,8 @@ try {
     putenv('AOI_ADMIN_PASSWORD_HASH');
     check('(ช) ไม่มีแฮชใน env → unconfigured แม้ session เคยเป็นผู้ดูแล', $set(['since' => $t, 'seen' => $t, 'fp' => $fp]) === 'unconfigured');
     unset($_SESSION['aoi_admin']);
+    putenv('AOI_ADMIN_CONFIG');
+    adminConfig(true);
 
     // (ญ) duplicate-code script with the database topology
     section('(ญ) scripts/check-duplicate-codes.php ใช้ topology จากฐานข้อมูล / duplicate-code script');
@@ -752,16 +781,18 @@ try {
     section('(ฎ) ไฟล์ที่ห้ามเข้าถึงผ่านเว็บ / web exposure');
 
     $blocked = ['/.git/config', '/.git/HEAD', '/%2egit/config', '/.htaccess', '/config/database.php', '/includes/admin-auth.php',
-                '/components/header.php', '/README.md', '/docs/zone-sheet-manager.md', '/tests/.htaccess'];
+                '/frontend/package.json', '/frontend/src/index.css', '/dist/', '/dist/index.html', '/package.json', '/README.md', '/docs/zone-sheet-manager.md', '/tests/.htaccess'];
     $res = [];
     foreach ($blocked as $p) {
         $res[$p] = statusOf($base . $p);
     }
-    check('(ฎ) PHP built-in server: .git / config / includes / components / docs / .md → 404',
+    check('(ฎ) PHP built-in server: .git / config / includes / frontend / package.json / docs / .md → 404',
         !array_diff($res, [404]), json_encode($res));
     check('(ฎ) PHP built-in server: tests/ และ scripts/ (CLI only) → 403',
         statusOf("$base/tests/topology-test.php") === 403 && statusOf("$base/scripts/admin-password-hash.php") === 403 && statusOf("$base/scripts/check-duplicate-codes.php") === 403);
-    check('(ฎ) PHP built-in server: ไฟล์ปกติยังเปิดได้ (assets, admin.php)', statusOf("$base/assets/css/base/base.css") === 200 && statusOf("$base/admin.php") === 200);
+    check('(ฎ) PHP built-in server: ไฟล์ปกติยังเปิดได้ (index.html, programs.html, admin.html → 200; admin.php → 302)',
+        statusOf("$base/index.html") === 200 && statusOf("$base/programs.html") === 200
+        && statusOf("$base/admin.html") === 200 && statusOf("$base/admin.php") === 302);
 
     $apache = '';
     if ($sock = @fsockopen('127.0.0.1', 80, $errno, $errstr, 0.5)) {
@@ -774,12 +805,12 @@ try {
         $res = [];
         foreach (['/.git/config', '/.git/HEAD', '/%2egit/config', '/.htaccess', '/tests/topology-test.php', '/tests/number-code-test.php',
                   '/scripts/check-duplicate-codes.php', '/scripts/admin-password-hash.php', '/config/database.php', '/includes/admin-auth.php',
-                  '/components/header.php', '/docs/zone-sheet-manager.md', '/README.md', '/OFFLINE.md', '/start-offline.sh'] as $p) {
+                  '/frontend/package.json', '/frontend/src/index.css', '/dist/', '/dist/index.html', '/package.json', '/docs/zone-sheet-manager.md', '/README.md', '/OFFLINE.md', '/start-offline.sh'] as $p) {
             $res[$p] = statusOf($apache . $p);
         }
         check("(ฎ) Apache ($apache): ทุก path ที่ห้ามได้ 403/404", !array_diff($res, [403, 404]), json_encode($res));
-        check('(ฎ) Apache: ไฟล์ปกติยังเปิดได้ (assets 200, api/get.php?id=0 → 400 ก่อนแตะฐานข้อมูล)',
-            statusOf("$apache/assets/css/base/base.css") === 200 && statusOf("$apache/api/get.php?id=0") === 400);
+        check('(ฎ) Apache: ไฟล์ปกติยังเปิดได้ (index.html 200, api/get.php?id=0 → 400 ก่อนแตะฐานข้อมูล)',
+            statusOf("$apache/index.html") === 200 && statusOf("$apache/api/get.php?id=0") === 400);
         $zip = statusOf('http://127.0.0.1/' . basename($root) . '.zip');
         echo ($zip === 200 ? '  WARN  ' : '  INFO  ') . '(ฎ) นอกโปรเจกต์: /' . basename($root) . ".zip ใน document root ตอบ HTTP $zip"
             . ($zip === 200 ? ' (ดาวน์โหลดได้ ควรย้ายออกจาก ./src)' : '') . PHP_EOL;
@@ -787,7 +818,7 @@ try {
     $junk = [];
     $it = new RecursiveIteratorIterator(new RecursiveCallbackFilterIterator(
         new RecursiveDirectoryIterator($root, FilesystemIterator::SKIP_DOTS),
-        static fn(SplFileInfo $f): bool => $f->getFilename() !== '.git'
+        static fn(SplFileInfo $f): bool => !in_array($f->getFilename(), ['.git', 'node_modules', '.astro', 'dist', '.superpowers'], true)
     ));
     foreach ($it as $f) {
         if (preg_match('/\.(zip|tar|t?gz|7z|rar|bak|old|orig|swp|tmp|log|sql|sqlite)$|~$/i', $f->getFilename())) {

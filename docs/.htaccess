@@ -1,2 +1,2 @@
-# Server-side only (included by PHP or run from the CLI): never served over the web. See ../.htaccess
+# Source / documents only: never served by Apache.
 Require all denied

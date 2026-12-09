@@ -21,7 +21,7 @@ from typing import Any, Dict, Optional
 
 
 class AOIClient:
-    def __init__(self, base_url: str = "http://localhost:8080/aoi-web-php"):
+    def __init__(self, base_url: str = "http://localhost:8080/master_aoi"):
         self.base_url = base_url.rstrip("/")
 
     def _get(self, endpoint: str, params: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
@@ -68,7 +68,7 @@ class AOIClient:
 
 def main():
     parser = argparse.ArgumentParser(description="AOI System Python Automation Client")
-    parser.add_argument("--url", default="http://localhost:8080/aoi-web-php", help="Base URL of AOI web system")
+    parser.add_argument("--url", default="http://localhost:8080/master_aoi", help="Base URL of AOI web system")
     subparsers = parser.add_subparsers(dest="command", help="Command to execute")
 
     # Command: status

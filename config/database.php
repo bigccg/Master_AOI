@@ -18,6 +18,23 @@ if (session_status() === PHP_SESSION_NONE) {
     session_start();
 }
 
+// PHP 7.x compatibility polyfills
+if (!function_exists('str_contains')) {
+    function str_contains(string $haystack, string $needle): bool {
+        return $needle === '' || strpos($haystack, $needle) !== false;
+    }
+}
+if (!function_exists('str_starts_with')) {
+    function str_starts_with(string $haystack, string $needle): bool {
+        return $needle === '' || strncmp($haystack, $needle, strlen($needle)) === 0;
+    }
+}
+if (!function_exists('str_ends_with')) {
+    function str_ends_with(string $haystack, string $needle): bool {
+        return $needle === '' || $needle === substr($haystack, -strlen($needle));
+    }
+}
+
 // ──────────────────────────────────────────────
 // Constants
 // ──────────────────────────────────────────────
@@ -99,6 +116,17 @@ const SHEET_DOT_FALLBACK = 'bg-slate-500';
 const CODE_PREFIX   = 'AOI-P1';
 const CODE_TZ       = 'Asia/Bangkok';   // month boundary follows factory local time
 const CODE_MAX_RUN  = 999;
+
+// Data lines: 'aoi' (Master Board), 'spi' (Master SPI) and 'dummy' (Master Dummy: boards that only
+// fool the machines), the same features on their own data sets.
+// The request's ?line= picks one (dataLine()); these tables then come from spi_<table> /
+// dummy_<table> (tbl()), every other table (aoi_programs, aoi_operators, ...) is shared. Each
+// extra line has its own Number Code (SPI-P1-YY-MM-000, DUM-P1-YY-MM-000) with its own running
+// number and lock.
+const DATA_LINES       = ['aoi', 'spi', 'dummy'];
+const LINE_TABLES      = ['boards', 'zones', 'sheets', 'sheet_magazines', 'topology_audit'];
+const SPI_CODE_PREFIX  = 'SPI-P1';
+const DUMMY_CODE_PREFIX = 'DUM-P1';
 
 // Deferred unique indexes (runMigrations): while existing duplicates block uq_code / uq_sheet_shelf, their
 // duplicate check and error_log run at most once per this many seconds (flag file in sys_get_temp_dir()).
@@ -213,6 +241,45 @@ const PROGRAM_MACHINES = ['OMRON (2D)', 'YAMAHA (3D)', 'TRI INNOVATION'];
 const PROGRAM_SIDES    = ['F-Side', 'B-Side'];
 
 // ──────────────────────────────────────────────
+// Data line (aoi | spi)
+// ──────────────────────────────────────────────
+
+/** Data line of this request: ?line=spi / ?line=dummy (GET or POST), anything else -> 'aoi'. Read once. */
+function dataLine(): string
+{
+    static $line = null;
+    if ($line === null) {
+        $v    = $_GET['line'] ?? $_POST['line'] ?? 'aoi';
+        $line = in_array($v, ['spi', 'dummy'], true) ? $v : 'aoi';
+    }
+    return $line;
+}
+
+/** Table $base of data line $line: <line>_<base> for the LINE_TABLES off the AOI line, else $base */
+function lineTable(string $line, string $base): string
+{
+    return $line !== 'aoi' && in_array($base, LINE_TABLES, true) ? "{$line}_$base" : $base;
+}
+
+/** Table $base of this request's data line (see dataLine()) */
+function tbl(string $base): string
+{
+    return lineTable(dataLine(), $base);
+}
+
+/** Number Code prefix of this request's data line: AOI-P1, SPI-P1 or DUM-P1 */
+function codePrefix(): string
+{
+    return ['aoi' => CODE_PREFIX, 'spi' => SPI_CODE_PREFIX, 'dummy' => DUMMY_CODE_PREFIX][dataLine()];
+}
+
+/** Name of the MySQL lock that serializes Number Code generation of this request's data line */
+function numberCodeLockName(): string
+{
+    return dataLine() . '_board_number_code';
+}
+
+// ──────────────────────────────────────────────
 // Zone & Sheet Helpers (zones / sheets tables, see topology())
 // ──────────────────────────────────────────────
 //
@@ -232,30 +299,32 @@ const PROGRAM_SIDES    = ['F-Side', 'B-Side'];
  * (runMigrations() and saveBoardRecord() pass theirs, so code that works on a given handle - tests, CLI tools -
  * never falls through to db()); only with no handle at all is db() used. $refresh = true re-reads the tables,
  * e.g. after an administrator changed them.
+ * Each data line has its own tables and its own cache entry: the request's line (dataLine()) is read.
  */
 function topology(?PDO $pdo = null, bool $refresh = false): array
 {
     static $source = null;
-    static $cache  = null;
+    static $cache  = [];   // data line => topology
 
     if ($pdo !== null && $pdo !== $source) {
         $source = $pdo;
-        $cache  = null;
+        $cache  = [];
     }
     if ($source === null) {
         $source = db();   // the first db() call may already fill $cache through runMigrations()
     }
-    if ($cache === null || $refresh) {
-        $cache = loadTopology($source);
+    $line = dataLine();
+    if (!isset($cache[$line]) || $refresh) {
+        $cache[$line] = loadTopology($source, $line);
     }
-    return $cache;
+    return $cache[$line];
 }
 
-/** Read `zones` + `sheets` into the shape described at topology() */
-function loadTopology(PDO $pdo): array
+/** Read `zones` + `sheets` of data line $line into the shape described at topology() */
+function loadTopology(PDO $pdo, string $line): array
 {
     $topo = ['zones' => [], 'sheets' => []];
-    foreach ($pdo->query('SELECT zone_key, label, short_label, sort_order, is_active, created_at FROM zones ORDER BY sort_order, zone_key') as $r) {
+    foreach ($pdo->query('SELECT zone_key, label, short_label, sort_order, is_active, created_at FROM ' . lineTable($line, 'zones') . ' ORDER BY sort_order, zone_key') as $r) {
         $key = (string)$r['zone_key'];
         $topo['zones'][$key] = [
             'key'         => $key,
@@ -267,7 +336,7 @@ function loadTopology(PDO $pdo): array
             'sheets'      => [],
         ];
     }
-    foreach ($pdo->query('SELECT sheet_key, zone_key, label, shelf_prefix, dot_color, sort_order, is_active, created_at FROM sheets ORDER BY sort_order, sheet_key') as $r) {
+    foreach ($pdo->query('SELECT sheet_key, zone_key, label, shelf_prefix, dot_color, sort_order, is_active, created_at FROM ' . lineTable($line, 'sheets') . ' ORDER BY sort_order, sheet_key') as $r) {
         $key  = (string)$r['sheet_key'];
         $zone = (string)$r['zone_key'];
         $dot  = (string)$r['dot_color'];
@@ -366,14 +435,14 @@ function allZonesKpi(PDO $pdo): array
     }
 
     [$zSql, $zParams] = zoneInClause($zones);
-    $st = $pdo->prepare("SELECT status, COUNT(*) c FROM boards WHERE $zSql GROUP BY status");
+    $st = $pdo->prepare("SELECT status, COUNT(*) c FROM " . tbl('boards') . " WHERE $zSql GROUP BY status");
     $st->execute($zParams);
     foreach ($st as $r) {
         if (isset($cnt[$r['status']])) {
             $cnt[$r['status']] = (int)$r['c'];
         }
     }
-    $st = $pdo->prepare("SELECT zone, COUNT(*) c FROM boards WHERE $zSql GROUP BY zone");
+    $st = $pdo->prepare("SELECT zone, COUNT(*) c FROM " . tbl('boards') . " WHERE $zSql GROUP BY zone");
     $st->execute($zParams);
     foreach ($st as $r) {
         if (isset($out['zoneCounts'][$r['zone']])) {
@@ -393,12 +462,12 @@ function allZonesKpi(PDO $pdo): array
             $magCount = max($magCount, $shMag);
             $shCap    = $shMag * MAGAZINE_SIZE;
             $capacity += $shCap;
-            $uSt = $pdo->prepare('SELECT COUNT(DISTINCT shelf_no) FROM boards WHERE zone = ? AND sheet = ? AND shelf_no BETWEEN 1 AND ?');
+            $uSt = $pdo->prepare('SELECT COUNT(DISTINCT shelf_no) FROM ' . tbl('boards') . ' WHERE zone = ? AND sheet = ? AND shelf_no BETWEEN 1 AND ?');
             $uSt->execute([$z, $shKey, $shCap]);
             $used += (int)$uSt->fetchColumn();
         }
     }
-    $maxSt = $pdo->prepare("SELECT COALESCE(MAX(shelf_no), 0) FROM boards WHERE $zSql");
+    $maxSt = $pdo->prepare("SELECT COALESCE(MAX(shelf_no), 0) FROM " . tbl('boards') . " WHERE $zSql");
     $maxSt->execute($zParams);
 
     $total = array_sum($out['zoneCounts']);
@@ -749,7 +818,7 @@ function periodOptions($a, $b = 'ALL', $c = null): array
     // SUBSTR works on both MySQL and SQLite for 'YYYY-MM-DD HH:MM:SS' strings
     // created_at > '1970-01-01' avoids SQLSTATE[HY000]: 1525 Incorrect DATETIME value: '' on MySQL strict mode
     $sql = "SELECT SUBSTR(created_at, 1, 7) AS ym, COUNT(*) AS cnt
-            FROM boards
+            FROM " . tbl('boards') . "
             WHERE $whereSql AND created_at IS NOT NULL AND created_at > '1970-01-01'
             GROUP BY ym
             ORDER BY ym DESC";
@@ -798,11 +867,11 @@ function magazineCount(PDO $pdo, string $sheet): int
     if ($sheet === '' || !isset(topology($pdo)['sheets'][$sheet])) {
         return 0;
     }
-    $st = $pdo->prepare('SELECT magazines FROM sheet_magazines WHERE sheet = ?');
+    $st = $pdo->prepare('SELECT magazines FROM ' . tbl('sheet_magazines') . ' WHERE sheet = ?');
     $st->execute([$sheet]);
     $stored = (int)$st->fetchColumn();
 
-    $st = $pdo->prepare('SELECT COALESCE(MAX(shelf_no), 0) FROM boards WHERE sheet = ?');
+    $st = $pdo->prepare('SELECT COALESCE(MAX(shelf_no), 0) FROM ' . tbl('boards') . ' WHERE sheet = ?');
     $st->execute([$sheet]);
     $needed = (int)ceil((int)$st->fetchColumn() / MAGAZINE_SIZE);
 
@@ -850,7 +919,7 @@ function parseShelf(string $sheet, string $shelf): ?int
 /** Is $code a valid Number Code, e.g. AOI-P1-25-12-023 (running 001-999, month 01-12)? */
 function isValidNumberCode(string $code): bool
 {
-    return (bool)preg_match('/^' . preg_quote(CODE_PREFIX, '/') . '-\d{2}-(0[1-9]|1[0-2])-(?!000)\d{3}$/', $code);
+    return (bool)preg_match('/^' . preg_quote(codePrefix(), '/') . '-\d{2}-(0[1-9]|1[0-2])-(?!000)\d{3}$/', $code);
 }
 
 /**
@@ -864,9 +933,9 @@ function isValidNumberCode(string $code): bool
 function nextNumberCode(PDO $pdo, ?DateTimeInterface $at = null): string
 {
     $at ??= new DateTimeImmutable('now', new DateTimeZone(CODE_TZ));
-    $prefix = sprintf('%s-%s-%s-', CODE_PREFIX, $at->format('y'), $at->format('m'));
+    $prefix = sprintf('%s-%s-%s-', codePrefix(), $at->format('y'), $at->format('m'));
 
-    $st = $pdo->prepare('SELECT MAX(CAST(SUBSTRING(code, ?) AS UNSIGNED)) FROM boards WHERE code LIKE ?');
+    $st = $pdo->prepare('SELECT MAX(CAST(SUBSTRING(code, ?) AS UNSIGNED)) FROM ' . tbl('boards') . ' WHERE code LIKE ?');
     $st->execute([strlen($prefix) + 1, $prefix . '___']);
     $next = (int)$st->fetchColumn() + 1;
 
@@ -893,10 +962,10 @@ function nextNumberCodeInfo(PDO $pdo, ?DateTimeInterface $at = null): array
 {
     $at ??= new DateTimeImmutable('now', new DateTimeZone(CODE_TZ));
     $ym          = $at->format('y') . '-' . $at->format('m');
-    $monthPrefix = sprintf('%s-%s', CODE_PREFIX, $ym);
+    $monthPrefix = sprintf('%s-%s', codePrefix(), $ym);
     $prefix      = $monthPrefix . '-';
 
-    $st = $pdo->prepare('SELECT MAX(CAST(SUBSTRING(code, ?) AS UNSIGNED)) FROM boards WHERE code LIKE ?');
+    $st = $pdo->prepare('SELECT MAX(CAST(SUBSTRING(code, ?) AS UNSIGNED)) FROM ' . tbl('boards') . ' WHERE code LIKE ?');
     $st->execute([strlen($prefix) + 1, $prefix . '___']);
     $nextNum   = (int)$st->fetchColumn() + 1;
     $remaining = max(0, CODE_MAX_RUN - $nextNum + 1);
@@ -925,7 +994,7 @@ function acquireNumberCodeLock(PDO $pdo, int $timeoutSec = 5): bool
         return true;
     }
     $sec    = max(0, $timeoutSec);
-    $lockSt = $pdo->query("SELECT GET_LOCK('aoi_board_number_code', {$sec})");
+    $lockSt = $pdo->query("SELECT GET_LOCK('" . numberCodeLockName() . "', {$sec})");
     return $lockSt !== false && ((int)$lockSt->fetchColumn() === 1);
 }
 
@@ -939,7 +1008,7 @@ function releaseNumberCodeLock(PDO $pdo): void
         return;
     }
     try {
-        $pdo->query("DO RELEASE_LOCK('aoi_board_number_code')");
+        $pdo->query("DO RELEASE_LOCK('" . numberCodeLockName() . "')");
     } catch (Throwable $_) {
         // Ignore release errors on disconnect
     }
@@ -1071,7 +1140,7 @@ function validateBoardShelf(PDO $pdo, string $sheet, string $rawShelf, ?int $exc
         ];
     }
 
-    $taken = $pdo->prepare('SELECT id, code, shelf, shelf_no, mag_slot, product FROM boards WHERE sheet = ? AND shelf_no = ? AND id <> ? LIMIT 1');
+    $taken = $pdo->prepare('SELECT id, code, shelf, shelf_no, mag_slot, product FROM ' . tbl('boards') . ' WHERE sheet = ? AND shelf_no = ? AND id <> ? LIMIT 1');
     $taken->execute([$sheet, $shelfNo, $excludeId]);
     $occ = $taken->fetch(PDO::FETCH_ASSOC);
 
@@ -1135,12 +1204,15 @@ function validateBoardInput(array $input, bool $strictMode = false): array
 
     // Normalize "G+D" -> "GD" (Excel dropdown shows G+D; DB stores GD)
     $statusUpper = strtoupper($rawStatus);
-    $status = match ($statusUpper) {
-        'G+D', 'GD' => 'GD',
-        'G'         => 'G',
-        'D'         => 'D',
-        default     => $rawStatus,
-    };
+    if ($statusUpper === 'G+D' || $statusUpper === 'GD') {
+        $status = 'GD';
+    } elseif ($statusUpper === 'G') {
+        $status = 'G';
+    } elseif ($statusUpper === 'D') {
+        $status = 'D';
+    } else {
+        $status = $rawStatus;
+    }
 
     $noClass = in_array($pcs, OTHER_NO_CLASS, true);
     $defects = $rawDefects;
@@ -1249,7 +1321,7 @@ function validateBoardInput(array $input, bool $strictMode = false): array
  * Used by both `api/save.php` (AJAX) and `includes/actions.php` (non-AJAX POST fallback).
  *
  * Concurrency strategy:
- * 1. Acquires MySQL advisory lock `GET_LOCK('aoi_board_number_code', 5)` so concurrent saves across any sheet/zone
+ * 1. Acquires MySQL advisory lock `GET_LOCK('aoi_board_number_code', 5)` (SPI: 'spi_board_number_code', numberCodeLockName()) so concurrent saves across any sheet/zone
  *    serialize their `nextNumberCode()` read + INSERT without colliding on the shared monthly sequence.
  *    If the lock is not granted (timeout = 0, error = NULL) nothing is inserted: returns status 503 + CODE_LOCK_BUSY_ERROR.
  * 2. Keeps a 5-attempt retry loop on MySQL error 1062 (duplicate key on `uq_code` / `uq_sheet_code`) as a second
@@ -1289,7 +1361,7 @@ function saveBoardRecord(PDO $pdo, array $input): array
     $old = ['id' => 0, 'zone' => $zone, 'sheet' => $sheet, 'code' => '', 'shelf' => '', 'shelf_no' => 0];
 
     if ($id > 0) {
-        $cur = $pdo->prepare('SELECT id, zone, sheet, code, shelf, shelf_no FROM boards WHERE id = ?');
+        $cur = $pdo->prepare('SELECT id, zone, sheet, code, shelf, shelf_no FROM ' . tbl('boards') . ' WHERE id = ?');
         $cur->execute([$id]);
         $fetched = $cur->fetch();
         if (!$fetched) {
@@ -1318,7 +1390,7 @@ function saveBoardRecord(PDO $pdo, array $input): array
             $code = $oldCode;
         }
         if ($code !== $oldCode && !isValidNumberCode($code)) {
-            $formErrors[] = 'รูปแบบ Number Code ไม่ถูกต้อง เนื่องจากระบบกำหนดรูปแบบเป็น ' . CODE_PREFIX . '-YY-MM-000 (เลขรัน 001-' . CODE_MAX_RUN . ') กรุณาแก้ไขให้ตรงรูปแบบ เช่น ' . CODE_PREFIX . '-25-12-023 / Invalid Number Code format. Expected ' . CODE_PREFIX . '-YY-MM-000 (001-' . CODE_MAX_RUN . ').';
+            $formErrors[] = 'รูปแบบ Number Code ไม่ถูกต้อง เนื่องจากระบบกำหนดรูปแบบเป็น ' . codePrefix() . '-YY-MM-000 (เลขรัน 001-' . CODE_MAX_RUN . ') กรุณาแก้ไขให้ตรงรูปแบบ เช่น ' . codePrefix() . '-25-12-023 / Invalid Number Code format. Expected ' . codePrefix() . '-YY-MM-000 (001-' . CODE_MAX_RUN . ').';
         }
     } else {
         // New record: the zone needs an enabled sheet and that sheet must be selected (disabled ones take no new records)
@@ -1350,7 +1422,7 @@ function saveBoardRecord(PDO $pdo, array $input): array
 
     // System-wide duplicate check on edit (only when code was actually changed, allowing edits to legacy duplicates)
     if (!$formErrors && $id > 0 && $code !== (string)$old['code']) {
-        $dup = $pdo->prepare('SELECT id, zone, sheet FROM boards WHERE code = ? AND id <> ? LIMIT 1');
+        $dup = $pdo->prepare('SELECT id, zone, sheet FROM ' . tbl('boards') . ' WHERE code = ? AND id <> ? LIMIT 1');
         $dup->execute([$code, $id]);
         if ($dupRow = $dup->fetch()) {
             $dupSheet = (string)$dupRow['sheet'];
@@ -1392,7 +1464,7 @@ function saveBoardRecord(PDO $pdo, array $input): array
     try {
         if ($id > 0) {
             $st = $pdo->prepare(
-                'UPDATE boards
+                'UPDATE ' . tbl('boards') . '
                  SET zone=?, code=?, shelf=?, shelf_no=?, mag_slot=?, product=?, side=?, board_type=?, status=?, pcs_status=?, defects=?
                  WHERE id=? AND sheet=?'
             );
@@ -1416,7 +1488,7 @@ function saveBoardRecord(PDO $pdo, array $input): array
         } else {
             // Serialize Number Code generation + INSERT across concurrent requests
             if ($driver === 'mysql') {
-                $lockSt  = $pdo->query("SELECT GET_LOCK('aoi_board_number_code', 5)");
+                $lockSt  = $pdo->query("SELECT GET_LOCK('" . numberCodeLockName() . "', 5)");
                 $hasLock = ((int)$lockSt->fetchColumn() === 1);
                 if (!$hasLock) {
                     // Another save holds the lock past the timeout (or GET_LOCK failed): never INSERT unlocked
@@ -1425,10 +1497,10 @@ function saveBoardRecord(PDO $pdo, array $input): array
             }
 
             $ins = $pdo->prepare(
-                'INSERT INTO boards (zone, sheet, code, shelf, shelf_no, mag_slot, product, side, board_type, status, pcs_status, defects, created_at)
+                'INSERT INTO ' . tbl('boards') . ' (zone, sheet, code, shelf, shelf_no, mag_slot, product, side, board_type, status, pcs_status, defects, created_at)
                  VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)'
             );
-            $chkCode = $pdo->prepare('SELECT id FROM boards WHERE code = ? LIMIT 1');
+            $chkCode = $pdo->prepare('SELECT id FROM ' . tbl('boards') . ' WHERE code = ? LIMIT 1');
 
             for ($try = 1; ; $try++) {
                 try {
@@ -1459,7 +1531,7 @@ function saveBoardRecord(PDO $pdo, array $input): array
                     break;
                 } catch (PDOException $e) {
                     $msg = $e->getMessage();
-                    $shelfClash = str_contains($msg, 'uq_sheet_shelf') || str_contains($msg, 'boards.sheet, boards.shelf_no');
+                    $shelfClash = str_contains($msg, 'uq_sheet_shelf') || str_contains($msg, tbl('boards') . '.sheet, ' . tbl('boards') . '.shelf_no');
                     $isDupKey   = (($e->errorInfo[1] ?? 0) === 1062) || str_contains($msg, 'UNIQUE constraint failed');
                     if (!$isDupKey || $shelfClash || $try >= 5) {
                         throw $e;
@@ -1469,7 +1541,8 @@ function saveBoardRecord(PDO $pdo, array $input): array
             $message = "บันทึกข้อมูลลงโซน $zone · ชีต $sheet เรียบร้อยแล้ว (Number Code: $code, Shelf: $shelf) / Record saved to Zone $zone · Sheet $sheet.";
         }
 
-        if (in_array($status, ['D', 'GD'], true) && in_array($side, PROGRAM_SIDES, true) && $product !== '') {
+        // AOI programs follow AOI boards only: an SPI save never writes aoi_programs
+        if (dataLine() === 'aoi' && in_array($status, ['D', 'GD'], true) && in_array($side, PROGRAM_SIDES, true) && $product !== '') {
             try {
                 syncProgramFromBoard($pdo, $product, $side, $shelf);
             } catch (Throwable $_) {
@@ -1507,7 +1580,7 @@ function saveBoardRecord(PDO $pdo, array $input): array
         ];
     } catch (PDOException $e) {
         $msg = $e->getMessage();
-        $shelfClash = str_contains($msg, 'uq_sheet_shelf') || str_contains($msg, 'boards.sheet, boards.shelf_no');
+        $shelfClash = str_contains($msg, 'uq_sheet_shelf') || str_contains($msg, tbl('boards') . '.sheet, ' . tbl('boards') . '.shelf_no');
         $codeClash  = str_contains($msg, 'uq_code') || str_contains($msg, 'uq_sheet_code') || str_contains($msg, 'boards.code');
         $isDupKey   = (($e->errorInfo[1] ?? 0) === 1062) || str_contains($msg, 'UNIQUE constraint failed');
 
@@ -1540,7 +1613,7 @@ function saveBoardRecord(PDO $pdo, array $input): array
     } finally {
         if ($hasLock) {
             try {
-                $pdo->query("DO RELEASE_LOCK('aoi_board_number_code')");
+                $pdo->query("DO RELEASE_LOCK('" . numberCodeLockName() . "')");
             } catch (Throwable $_) {
                 // ignore release errors on disconnect
             }
@@ -1583,16 +1656,23 @@ function migrationCheckDue(string $flag): bool
 }
 
 /**
- * Run idempotent schema migrations on an active PDO handle (MySQL / SQLite).
- * Separated into a callable function so automated tests and CLI tools can invoke it directly.
+ * Tables of one data line (see LINE_TABLES): boards, sheet_magazines, zones, sheets, topology_audit for 'aoi',
+ * the same tables named spi_<table> for 'spi'. Same columns and indexes on every line. Index names of SQLite and
+ * MySQL constraint names are unique per database, so the SPI ones start with 'spi_' (on MySQL only the foreign key).
  */
-function runMigrations(PDO $pdo): void
+function migrateLineTables(PDO $pdo, string $line): void
 {
-    $driver = $pdo->getAttribute(PDO::ATTR_DRIVER_NAME);
+    $driver  = $pdo->getAttribute(PDO::ATTR_DRIVER_NAME);
+    $tBoards = lineTable($line, 'boards');
+    $tMags   = lineTable($line, 'sheet_magazines');
+    $tZones  = lineTable($line, 'zones');
+    $tSheets = lineTable($line, 'sheets');
+    $tAudit  = lineTable($line, 'topology_audit');
+    $ix      = $line === 'aoi' ? '' : "{$line}_";
 
     if ($driver === 'sqlite') {
         $pdo->exec('
-            CREATE TABLE IF NOT EXISTS boards (
+            CREATE TABLE IF NOT EXISTS ' . $tBoards . ' (
                 id         INTEGER PRIMARY KEY AUTOINCREMENT,
                 zone        VARCHAR(30)  NOT NULL DEFAULT "General",
                 sheet      VARCHAR(30)  NOT NULL,
@@ -1610,7 +1690,7 @@ function runMigrations(PDO $pdo): void
             )
         ');
         $pdo->exec('
-            CREATE TABLE IF NOT EXISTS sheet_magazines (
+            CREATE TABLE IF NOT EXISTS ' . $tMags . ' (
                 sheet     VARCHAR(30) NOT NULL PRIMARY KEY,
                 magazines INTEGER     NOT NULL DEFAULT 1
             )
@@ -1618,7 +1698,7 @@ function runMigrations(PDO $pdo): void
     } else {
         // Ensure tables exist (MySQL)
         $pdo->exec('
-            CREATE TABLE IF NOT EXISTS boards (
+            CREATE TABLE IF NOT EXISTS ' . $tBoards . ' (
                 id         INT AUTO_INCREMENT PRIMARY KEY,
                 zone       VARCHAR(30)  NOT NULL DEFAULT "General",
                 sheet      VARCHAR(30)  NOT NULL,
@@ -1637,7 +1717,7 @@ function runMigrations(PDO $pdo): void
         ');
 
         $pdo->exec('
-            CREATE TABLE IF NOT EXISTS sheet_magazines (
+            CREATE TABLE IF NOT EXISTS ' . $tMags . ' (
                 sheet     VARCHAR(30) NOT NULL PRIMARY KEY,
                 magazines INT         NOT NULL DEFAULT 1
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
@@ -1646,28 +1726,28 @@ function runMigrations(PDO $pdo): void
 
     // Migration 1: add 'zone' column (existing rows default to 'General', idempotent)
     if ($driver === 'sqlite') {
-        $cols = $pdo->query("PRAGMA table_info(boards)")->fetchAll(PDO::FETCH_COLUMN, 1);
+        $cols = $pdo->query("PRAGMA table_info({$tBoards})")->fetchAll(PDO::FETCH_COLUMN, 1);
         $hasZone = in_array('zone', $cols, true);
         if (!$hasZone) {
-            $pdo->exec("ALTER TABLE boards ADD COLUMN zone VARCHAR(30) NOT NULL DEFAULT 'General'");
+            $pdo->exec("ALTER TABLE {$tBoards} ADD COLUMN zone VARCHAR(30) NOT NULL DEFAULT 'General'");
         }
-        $pdo->exec("UPDATE boards SET zone = 'General' WHERE zone = '' OR zone IS NULL");
-        $pdo->exec("CREATE INDEX IF NOT EXISTS idx_zone_sheet ON boards (zone, sheet)");
+        $pdo->exec("UPDATE {$tBoards} SET zone = 'General' WHERE zone = '' OR zone IS NULL");
+        $pdo->exec("CREATE INDEX IF NOT EXISTS {$ix}idx_zone_sheet ON {$tBoards} (zone, sheet)");
     } else {
         $res = $pdo->query("SELECT COUNT(*) FROM information_schema.COLUMNS
-                            WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'boards' AND COLUMN_NAME = 'zone'");
+                            WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = '{$tBoards}' AND COLUMN_NAME = 'zone'");
         $hasZone = (int)$res->fetchColumn() > 0;
         if (!$hasZone) {
-            $pdo->exec("ALTER TABLE boards ADD COLUMN zone VARCHAR(30) NOT NULL DEFAULT 'General' AFTER id");
+            $pdo->exec("ALTER TABLE {$tBoards} ADD COLUMN zone VARCHAR(30) NOT NULL DEFAULT 'General' AFTER id");
         }
-        $pdo->exec("UPDATE boards SET zone = 'General' WHERE zone = '' OR zone IS NULL");
+        $pdo->exec("UPDATE {$tBoards} SET zone = 'General' WHERE zone = '' OR zone IS NULL");
 
         $zoneIdx = (int)$pdo->query(
             "SELECT COUNT(*) FROM information_schema.STATISTICS
-             WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'boards' AND INDEX_NAME = 'idx_zone_sheet'"
+             WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = '{$tBoards}' AND INDEX_NAME = 'idx_zone_sheet'"
         )->fetchColumn();
         if ($zoneIdx === 0) {
-            $pdo->exec('ALTER TABLE boards ADD INDEX idx_zone_sheet (zone, sheet)');
+            $pdo->exec('ALTER TABLE ' . $tBoards . ' ADD INDEX idx_zone_sheet (zone, sheet)');
         }
     }
 
@@ -1675,41 +1755,41 @@ function runMigrations(PDO $pdo): void
     // Only added when existing data has no duplicate `code` across sheets; never renumbers existing records.
     if ($driver === 'sqlite') {
         $dupCodes = (int)$pdo->query(
-            'SELECT COUNT(*) FROM (SELECT 1 FROM boards GROUP BY code HAVING COUNT(*) > 1) d'
+            'SELECT COUNT(*) FROM (SELECT 1 FROM ' . $tBoards . ' GROUP BY code HAVING COUNT(*) > 1) d'
         )->fetchColumn();
         if ($dupCodes === 0) {
-            $pdo->exec('DROP INDEX IF EXISTS uq_sheet_code');
-            $pdo->exec('CREATE UNIQUE INDEX IF NOT EXISTS uq_code ON boards (code)');
+            $pdo->exec('DROP INDEX IF EXISTS ' . $ix . 'uq_sheet_code');
+            $pdo->exec('CREATE UNIQUE INDEX IF NOT EXISTS ' . $ix . 'uq_code ON ' . $tBoards . ' (code)');
         } else {
             error_log("AOI: $dupCodes Number Code(s) are duplicated across sheets; uq_code not added until duplicates are resolved.");
         }
         $dupShelves = (int)$pdo->query(
-            'SELECT COUNT(*) FROM (SELECT 1 FROM boards GROUP BY sheet, shelf_no HAVING COUNT(*) > 1) d'
+            'SELECT COUNT(*) FROM (SELECT 1 FROM ' . $tBoards . ' GROUP BY sheet, shelf_no HAVING COUNT(*) > 1) d'
         )->fetchColumn();
         if ($dupShelves === 0) {
-            $pdo->exec('CREATE UNIQUE INDEX IF NOT EXISTS uq_sheet_shelf ON boards (sheet, shelf_no)');
+            $pdo->exec('CREATE UNIQUE INDEX IF NOT EXISTS ' . $ix . 'uq_sheet_shelf ON ' . $tBoards . ' (sheet, shelf_no)');
         }
     } else {
         $codeIdx = (int)$pdo->query(
             "SELECT COUNT(*) FROM information_schema.STATISTICS
-             WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'boards' AND INDEX_NAME = 'uq_code'"
+             WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = '{$tBoards}' AND INDEX_NAME = 'uq_code'"
         )->fetchColumn();
         if ($codeIdx === 0) {
             // Check (and log) at most once per MIGRATION_RECHECK_SECONDS while duplicates remain, see migrationCheckDue()
-            $codeFlag = migrationFlagFile($pdo, 'uq_code');
+            $codeFlag = migrationFlagFile($pdo, $ix . 'uq_code');
             if (migrationCheckDue($codeFlag)) {
                 $dupCodes = (int)$pdo->query(
-                    'SELECT COUNT(*) FROM (SELECT 1 FROM boards GROUP BY code HAVING COUNT(*) > 1) d'
+                    'SELECT COUNT(*) FROM (SELECT 1 FROM ' . $tBoards . ' GROUP BY code HAVING COUNT(*) > 1) d'
                 )->fetchColumn();
                 if ($dupCodes === 0) {
                     $oldSheetCodeIdx = (int)$pdo->query(
                         "SELECT COUNT(*) FROM information_schema.STATISTICS
-                         WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'boards' AND INDEX_NAME = 'uq_sheet_code'"
+                         WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = '{$tBoards}' AND INDEX_NAME = 'uq_sheet_code'"
                     )->fetchColumn();
                     if ($oldSheetCodeIdx > 0) {
-                        $pdo->exec('ALTER TABLE boards DROP INDEX uq_sheet_code, ADD UNIQUE KEY uq_code (code)');
+                        $pdo->exec('ALTER TABLE ' . $tBoards . ' DROP INDEX uq_sheet_code, ADD UNIQUE KEY uq_code (code)');
                     } else {
-                        $pdo->exec('ALTER TABLE boards ADD UNIQUE KEY uq_code (code)');
+                        $pdo->exec('ALTER TABLE ' . $tBoards . ' ADD UNIQUE KEY uq_code (code)');
                     }
                     @unlink($codeFlag); // the index exists now, so the flag is never read again
                 } else {
@@ -1721,20 +1801,20 @@ function runMigrations(PDO $pdo): void
         // Migration 3: one shelf holds one record per sheet -> unique on (sheet, shelf_no).
         $shelfIdx = (int)$pdo->query(
             "SELECT COUNT(*) FROM information_schema.STATISTICS
-             WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'boards' AND INDEX_NAME = 'uq_sheet_shelf'"
+             WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = '{$tBoards}' AND INDEX_NAME = 'uq_sheet_shelf'"
         )->fetchColumn();
         if ($shelfIdx === 0) {
             // Same throttle as uq_code above
-            $shelfFlag = migrationFlagFile($pdo, 'uq_sheet_shelf');
+            $shelfFlag = migrationFlagFile($pdo, $ix . 'uq_sheet_shelf');
             if (migrationCheckDue($shelfFlag)) {
                 $dupShelves = (int)$pdo->query(
-                    'SELECT COUNT(*) FROM (SELECT 1 FROM boards GROUP BY sheet, shelf_no HAVING COUNT(*) > 1) d'
+                    'SELECT COUNT(*) FROM (SELECT 1 FROM ' . $tBoards . ' GROUP BY sheet, shelf_no HAVING COUNT(*) > 1) d'
                 )->fetchColumn();
                 if ($dupShelves === 0) {
-                    $pdo->exec('ALTER TABLE boards ADD UNIQUE KEY uq_sheet_shelf (sheet, shelf_no)');
+                    $pdo->exec('ALTER TABLE ' . $tBoards . ' ADD UNIQUE KEY uq_sheet_shelf (sheet, shelf_no)');
                     @unlink($shelfFlag);
                 } else {
-                    error_log("AOI: $dupShelves shelf(s) hold more than one record, so uq_sheet_shelf was not added. Find them with: SELECT sheet, shelf_no, COUNT(*) FROM boards GROUP BY sheet, shelf_no HAVING COUNT(*) > 1; (rechecked at most every " . intdiv(MIGRATION_RECHECK_SECONDS, 60) . ' min).');
+                    error_log("AOI: $dupShelves shelf(s) hold more than one record, so uq_sheet_shelf was not added. Find them with: SELECT sheet, shelf_no, COUNT(*) FROM {$tBoards} GROUP BY sheet, shelf_no HAVING COUNT(*) > 1; (rechecked at most every " . intdiv(MIGRATION_RECHECK_SECONDS, 60) . ' min).');
                 }
             }
         }
@@ -1742,48 +1822,48 @@ function runMigrations(PDO $pdo): void
 
     // Migration 4: add 'side' column (MySQL/SQLite compatible check)
     if ($driver === 'sqlite') {
-        $cols = $pdo->query("PRAGMA table_info(boards)")->fetchAll(PDO::FETCH_COLUMN, 1);
+        $cols = $pdo->query("PRAGMA table_info({$tBoards})")->fetchAll(PDO::FETCH_COLUMN, 1);
         $hasSide = in_array('side', $cols, true);
     } else {
         $res = $pdo->query("SELECT COUNT(*) FROM information_schema.COLUMNS
-                            WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'boards' AND COLUMN_NAME = 'side'");
+                            WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = '{$tBoards}' AND COLUMN_NAME = 'side'");
         $hasSide = (int)$res->fetchColumn() > 0;
     }
     if (!$hasSide) {
-        $pdo->exec("ALTER TABLE boards ADD COLUMN side VARCHAR(10) NOT NULL DEFAULT 'Top'");
+        $pdo->exec("ALTER TABLE {$tBoards} ADD COLUMN side VARCHAR(10) NOT NULL DEFAULT 'Top'");
     }
 
     // Migration 5: add 'defects' column (MySQL/SQLite compatible check)
     if ($driver === 'sqlite') {
-        $cols = $pdo->query("PRAGMA table_info(boards)")->fetchAll(PDO::FETCH_COLUMN, 1);
+        $cols = $pdo->query("PRAGMA table_info({$tBoards})")->fetchAll(PDO::FETCH_COLUMN, 1);
         $hasDefects = in_array('defects', $cols, true);
     } else {
         $res = $pdo->query("SELECT COUNT(*) FROM information_schema.COLUMNS
-                            WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'boards' AND COLUMN_NAME = 'defects'");
+                            WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = '{$tBoards}' AND COLUMN_NAME = 'defects'");
         $hasDefects = (int)$res->fetchColumn() > 0;
     }
     if (!$hasDefects) {
-        $pdo->exec("ALTER TABLE boards ADD COLUMN defects TEXT NULL");
+        $pdo->exec("ALTER TABLE {$tBoards} ADD COLUMN defects TEXT NULL");
     }
 
     // Migration 6: add 'mag_slot' column
     if ($driver === 'sqlite') {
-        $cols = $pdo->query("PRAGMA table_info(boards)")->fetchAll(PDO::FETCH_COLUMN, 1);
+        $cols = $pdo->query("PRAGMA table_info({$tBoards})")->fetchAll(PDO::FETCH_COLUMN, 1);
         $hasMagSlot = in_array('mag_slot', $cols, true);
     } else {
         $res = $pdo->query("SELECT COUNT(*) FROM information_schema.COLUMNS
-                            WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'boards' AND COLUMN_NAME = 'mag_slot'");
+                            WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = '{$tBoards}' AND COLUMN_NAME = 'mag_slot'");
         $hasMagSlot = (int)$res->fetchColumn() > 0;
     }
     if (!$hasMagSlot) {
-        $pdo->exec("ALTER TABLE boards ADD COLUMN mag_slot VARCHAR(60) NULL");
+        $pdo->exec("ALTER TABLE {$tBoards} ADD COLUMN mag_slot VARCHAR(60) NULL");
     }
 
     // Migration 7: Zone & Sheet tables (the source of truth, managed in api/topology.php) + their audit log.
     // Keys are case-insensitive (MySQL utf8mb4_unicode_ci / SQLite NOCASE) and never change after creation.
     if ($driver === 'sqlite') {
         $pdo->exec('
-            CREATE TABLE IF NOT EXISTS zones (
+            CREATE TABLE IF NOT EXISTS ' . $tZones . ' (
                 zone_key    VARCHAR(30) NOT NULL PRIMARY KEY COLLATE NOCASE,
                 label       VARCHAR(60) NOT NULL,
                 short_label VARCHAR(30) NOT NULL DEFAULT "",
@@ -1793,9 +1873,9 @@ function runMigrations(PDO $pdo): void
             )
         ');
         $pdo->exec('
-            CREATE TABLE IF NOT EXISTS sheets (
+            CREATE TABLE IF NOT EXISTS ' . $tSheets . ' (
                 sheet_key    VARCHAR(30) NOT NULL PRIMARY KEY COLLATE NOCASE,
-                zone_key     VARCHAR(30) NOT NULL COLLATE NOCASE REFERENCES zones (zone_key),
+                zone_key     VARCHAR(30) NOT NULL COLLATE NOCASE REFERENCES ' . $tZones . ' (zone_key),
                 label        VARCHAR(60) NOT NULL,
                 shelf_prefix VARCHAR(3)  NOT NULL COLLATE NOCASE,
                 dot_color    VARCHAR(30) NOT NULL,
@@ -1805,7 +1885,7 @@ function runMigrations(PDO $pdo): void
             )
         ');
         $pdo->exec('
-            CREATE TABLE IF NOT EXISTS topology_audit (
+            CREATE TABLE IF NOT EXISTS ' . $tAudit . ' (
                 id          INTEGER PRIMARY KEY AUTOINCREMENT,
                 action      VARCHAR(20) NOT NULL,
                 entity_type VARCHAR(10) NOT NULL,
@@ -1816,6 +1896,120 @@ function runMigrations(PDO $pdo): void
                 created_at  DATETIME    NOT NULL
             )
         ');
+    } else {
+        $pdo->exec('
+            CREATE TABLE IF NOT EXISTS ' . $tZones . ' (
+                zone_key    VARCHAR(30) NOT NULL PRIMARY KEY,
+                label       VARCHAR(60) NOT NULL,
+                short_label VARCHAR(30) NOT NULL DEFAULT "",
+                sort_order  INT         NOT NULL DEFAULT 0,
+                is_active   TINYINT(1)  NOT NULL DEFAULT 1,
+                created_at  DATETIME    NOT NULL
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+        ');
+        $pdo->exec('
+            CREATE TABLE IF NOT EXISTS ' . $tSheets . ' (
+                sheet_key    VARCHAR(30) NOT NULL PRIMARY KEY,
+                zone_key     VARCHAR(30) NOT NULL,
+                label        VARCHAR(60) NOT NULL,
+                shelf_prefix VARCHAR(3)  NOT NULL,
+                dot_color    VARCHAR(30) NOT NULL,
+                sort_order   INT         NOT NULL DEFAULT 0,
+                is_active    TINYINT(1)  NOT NULL DEFAULT 1,
+                created_at   DATETIME    NOT NULL,
+                KEY idx_shelf_prefix (shelf_prefix),
+                KEY idx_zone_order (zone_key, sort_order),
+                CONSTRAINT fk_' . $ix . 'sheets_zone FOREIGN KEY (zone_key) REFERENCES ' . $tZones . ' (zone_key)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+        ');
+
+        // Drop uq_shelf_prefix if it exists so multiple sheets (e.g. CD200_Gen, CD250_Gen, CD300) can share the same shelf prefix
+        $hasUqPrefix = (int)$pdo->query(
+            "SELECT COUNT(*) FROM information_schema.STATISTICS
+             WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = '{$tSheets}' AND INDEX_NAME = 'uq_shelf_prefix'"
+        )->fetchColumn() > 0;
+        if ($hasUqPrefix) {
+            $pdo->exec('ALTER TABLE ' . $tSheets . ' DROP INDEX uq_shelf_prefix');
+        }
+        $pdo->exec('
+            CREATE TABLE IF NOT EXISTS ' . $tAudit . ' (
+                id          INT AUTO_INCREMENT PRIMARY KEY,
+                action      VARCHAR(20) NOT NULL,
+                entity_type VARCHAR(10) NOT NULL,
+                entity_key  VARCHAR(30) NOT NULL,
+                before_json TEXT        NULL,
+                after_json  TEXT        NULL,
+                ip          VARCHAR(45) NOT NULL DEFAULT "",
+                created_at  DATETIME    NOT NULL,
+                KEY idx_entity (entity_type, entity_key, created_at)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+        ');
+    }
+}
+
+/**
+ * Run idempotent schema migrations on an active PDO handle (MySQL / SQLite).
+ * Separated into a callable function so automated tests and CLI tools can invoke it directly.
+ * Every data line gets its own board tables (migrateLineTables) and its own seeded topology.
+ */
+function runMigrations(PDO $pdo, bool $useStamp = false): void
+{
+    // db() passes $useStamp = true: once the schema was built by this very version of this file, the CREATE /
+    // ALTER / information_schema work below is skipped (it used to run on EVERY request, hundreds of queries).
+    // Direct callers (tests, CLI tools) keep the full, idempotent run.
+    if (!($useStamp && schemaStampMatches($pdo))) {
+        migrateSchema($pdo);
+        if ($useStamp) {
+            stampSchema($pdo);
+        }
+    }
+    foreach (DATA_LINES as $line) {
+        seedTopology($pdo, $line);
+    }
+    topology($pdo, true);   // (re)load; also makes $pdo the database of helpers that take no handle
+    syncProgramsFromMasterBoards($pdo);
+}
+
+/** Identifies the schema this file builds: a new deploy of config/database.php re-runs migrateSchema() once. */
+function schemaVersion(): string
+{
+    return md5(filesize(__FILE__) . ':' . filemtime(__FILE__));
+}
+
+function schemaStampMatches(PDO $pdo): bool
+{
+    try {
+        return (string)$pdo->query("SELECT v FROM aoi_schema_stamp WHERE k = 'schema'")->fetchColumn() === schemaVersion();
+    } catch (PDOException $e) {
+        return false;   // no stamp table yet
+    }
+}
+
+function stampSchema(PDO $pdo): void
+{
+    // A unique index still waiting for duplicates to be fixed leaves a flag file (migrationFlagFile): keep
+    // migrating on every request until it is gone, as before.
+    $dbName = (string)$pdo->query('SELECT DATABASE()')->fetchColumn();
+    if (glob(sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'aoi-' . preg_replace('/[^A-Za-z0-9_]/', '_', $dbName) . '-*.flag')) {
+        return;
+    }
+    $isSqlite = $pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'sqlite';
+    $pdo->exec('CREATE TABLE IF NOT EXISTS aoi_schema_stamp (k VARCHAR(20) NOT NULL PRIMARY KEY, v VARCHAR(40) NOT NULL)'
+        . ($isSqlite ? '' : ' ENGINE=InnoDB DEFAULT CHARSET=utf8mb4'));
+    $st = $pdo->prepare(($isSqlite ? 'INSERT OR REPLACE' : 'REPLACE') . " INTO aoi_schema_stamp (k, v) VALUES ('schema', :v)");
+    $st->execute([':v' => schemaVersion()]);
+}
+
+function migrateSchema(PDO $pdo): void
+{
+    $driver = $pdo->getAttribute(PDO::ATTR_DRIVER_NAME);
+
+    foreach (DATA_LINES as $line) {
+        migrateLineTables($pdo, $line);
+    }
+
+    // AOI Program Tracker tables (shared by every data line)
+    if ($driver === 'sqlite') {
         $pdo->exec('
             CREATE TABLE IF NOT EXISTS aoi_programs (
                 id            INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -1880,53 +2074,6 @@ function runMigrations(PDO $pdo): void
         }
     } else {
         $pdo->exec('
-            CREATE TABLE IF NOT EXISTS zones (
-                zone_key    VARCHAR(30) NOT NULL PRIMARY KEY,
-                label       VARCHAR(60) NOT NULL,
-                short_label VARCHAR(30) NOT NULL DEFAULT "",
-                sort_order  INT         NOT NULL DEFAULT 0,
-                is_active   TINYINT(1)  NOT NULL DEFAULT 1,
-                created_at  DATETIME    NOT NULL
-            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
-        ');
-        $pdo->exec('
-            CREATE TABLE IF NOT EXISTS sheets (
-                sheet_key    VARCHAR(30) NOT NULL PRIMARY KEY,
-                zone_key     VARCHAR(30) NOT NULL,
-                label        VARCHAR(60) NOT NULL,
-                shelf_prefix VARCHAR(3)  NOT NULL,
-                dot_color    VARCHAR(30) NOT NULL,
-                sort_order   INT         NOT NULL DEFAULT 0,
-                is_active    TINYINT(1)  NOT NULL DEFAULT 1,
-                created_at   DATETIME    NOT NULL,
-                KEY idx_shelf_prefix (shelf_prefix),
-                KEY idx_zone_order (zone_key, sort_order),
-                CONSTRAINT fk_sheets_zone FOREIGN KEY (zone_key) REFERENCES zones (zone_key)
-            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
-        ');
-
-        // Drop uq_shelf_prefix if it exists so multiple sheets (e.g. CD200_Gen, CD250_Gen, CD300) can share the same shelf prefix
-        $hasUqPrefix = (int)$pdo->query(
-            "SELECT COUNT(*) FROM information_schema.STATISTICS
-             WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'sheets' AND INDEX_NAME = 'uq_shelf_prefix'"
-        )->fetchColumn() > 0;
-        if ($hasUqPrefix) {
-            $pdo->exec('ALTER TABLE sheets DROP INDEX uq_shelf_prefix');
-        }
-        $pdo->exec('
-            CREATE TABLE IF NOT EXISTS topology_audit (
-                id          INT AUTO_INCREMENT PRIMARY KEY,
-                action      VARCHAR(20) NOT NULL,
-                entity_type VARCHAR(10) NOT NULL,
-                entity_key  VARCHAR(30) NOT NULL,
-                before_json TEXT        NULL,
-                after_json  TEXT        NULL,
-                ip          VARCHAR(45) NOT NULL DEFAULT "",
-                created_at  DATETIME    NOT NULL,
-                KEY idx_entity (entity_type, entity_key, created_at)
-            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
-        ');
-        $pdo->exec('
             CREATE TABLE IF NOT EXISTS aoi_programs (
                 id            INT AUTO_INCREMENT PRIMARY KEY,
                 product_model VARCHAR(50)  NOT NULL,
@@ -1989,9 +2136,6 @@ function runMigrations(PDO $pdo): void
             ');
         }
     }
-    seedTopology($pdo);
-    topology($pdo, true);   // (re)load; also makes $pdo the database of helpers that take no handle
-    syncProgramsFromMasterBoards($pdo);
 }
 
 /**
@@ -2085,10 +2229,10 @@ function syncProgramsFromMasterBoards(PDO $pdo): int
 {
     // Anti-join: only (product, side) pairs that have no aoi_programs row yet come back, so the common case
     // (everything already synced) is ONE query instead of one SELECT per board group. This runs on every
-    // request (runMigrations), so it must stay cheap.
+    // request (runMigrations), so it must stay cheap. AOI boards only: SPI and Dummy boards never create programs.
     $st = $pdo->query("
         SELECT b.product AS product, b.side AS side, MIN(b.shelf) AS first_shelf
-        FROM boards b
+        FROM " . lineTable('aoi', 'boards') . " b
         LEFT JOIN aoi_programs p ON p.product_model = b.product AND p.side = b.side
         WHERE b.status IN ('D', 'GD')
           AND b.product != ''
@@ -2110,10 +2254,13 @@ function syncProgramsFromMasterBoards(PDO $pdo): int
  * Runs only while `zones` is empty. DEFAULT_ZONE can never be deleted, so `zones` stays non-empty afterwards and
  * later runs never re-seed or overwrite what administrators changed (not even once every sheet was deleted).
  * One transaction: a failed first request leaves nothing behind; a parallel one finds the rows already there.
+ * Each data line is seeded on its own (SPI: spi_zones / spi_sheets, same defaults), then edited separately.
  */
-function seedTopology(PDO $pdo): void
+function seedTopology(PDO $pdo, string $line): void
 {
-    if ((int)$pdo->query('SELECT COUNT(*) FROM zones')->fetchColumn() > 0) {
+    $tZones  = lineTable($line, 'zones');
+    $tSheets = lineTable($line, 'sheets');
+    if ((int)$pdo->query("SELECT COUNT(*) FROM {$tZones}")->fetchColumn() > 0) {
         return;
     }
     $insert = $pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'sqlite' ? 'INSERT OR IGNORE' : 'INSERT IGNORE';
@@ -2121,8 +2268,8 @@ function seedTopology(PDO $pdo): void
 
     $pdo->beginTransaction();
     try {
-        $zoneSt  = $pdo->prepare("$insert INTO zones (zone_key, label, short_label, sort_order, is_active, created_at) VALUES (?, ?, ?, ?, 1, ?)");
-        $sheetSt = $pdo->prepare("$insert INTO sheets (sheet_key, zone_key, label, shelf_prefix, dot_color, sort_order, is_active, created_at) VALUES (?, ?, ?, ?, ?, ?, 1, ?)");
+        $zoneSt  = $pdo->prepare("$insert INTO {$tZones} (zone_key, label, short_label, sort_order, is_active, created_at) VALUES (?, ?, ?, ?, 1, ?)");
+        $sheetSt = $pdo->prepare("$insert INTO {$tSheets} (sheet_key, zone_key, label, shelf_prefix, dot_color, sort_order, is_active, created_at) VALUES (?, ?, ?, ?, ?, ?, 1, ?)");
         $zoneOrder = 0;
         foreach (ZONES as $zoneKey => $sheetKeys) {
             $zoneOrder += 10;
@@ -2137,7 +2284,7 @@ function seedTopology(PDO $pdo): void
         $pdo->commit();
     } catch (Throwable $e) {
         $pdo->rollBack();
-        if ((int)$pdo->query('SELECT COUNT(*) FROM zones')->fetchColumn() === 0) {
+        if ((int)$pdo->query("SELECT COUNT(*) FROM {$tZones}")->fetchColumn() === 0) {
             throw $e;
         }
     }
@@ -2158,23 +2305,16 @@ function db(bool $migrate = true): PDO
     static $pdo = null;
     if ($pdo !== null) return $pdo;
 
-    // Host/user/pass/port come from docker-compose.yml (shared MySQL container).
-    // The database NAME is deliberately NOT read from DB_NAME: compose sets that to
-    // another project's database (smt_machine_request) for every site in ./src.
-    // This project has its own database; override with AOI_DB_NAME if needed.
-    $host = getenv('DB_HOST') ?: 'db';
+    // XAMPP default configuration (localhost, user: root, password: '')
+    // Database name stays the same: Master_AoI
+    $host = getenv('DB_HOST') ?: 'localhost';
     $name = getenv('AOI_DB_NAME') ?: 'Master_AoI';
     if (!preg_match('/^[A-Za-z0-9_]{1,64}$/', $name)) {
         http_response_code(500);
         exit('Invalid database name');
     }
-    // Credentials only from the environment (docker-compose.yml sets them for the web service); no fallback in code
-    $user = getenv('DB_USER');
-    $pass = getenv('DB_PASS');
-    if (!is_string($user) || $user === '' || !is_string($pass)) {
-        http_response_code(500);
-        exit('ยังเชื่อมต่อฐานข้อมูลไม่ได้ เนื่องจากยังไม่ได้ตั้งค่าตัวแปร DB_USER / DB_PASS (โค้ดไม่มีรหัสผ่านสำรองแล้ว) กรุณาตั้งค่าตาม OFFLINE.md แล้วลองใหม่ / Database is not configured: set the DB_USER and DB_PASS environment variables (see OFFLINE.md).');
-    }
+    $user = getenv('DB_USER') !== false && getenv('DB_USER') !== '' ? getenv('DB_USER') : 'root';
+    $pass = getenv('DB_PASS') !== false ? getenv('DB_PASS') : '';
     $port = getenv('DB_PORT') ?: '3306';
 
     $dsn = "mysql:host=$host;port=$port;charset=utf8mb4";   // no dbname: created/selected below
@@ -2201,26 +2341,31 @@ function db(bool $migrate = true): PDO
 
     if ($pdo === null) {
         http_response_code(500);
-        exit('Database connection failed: ' . h($lastErr?->getMessage()));
+        exit('Database connection failed: ' . h($lastErr ? $lastErr->getMessage() : ''));
     }
 
     // Own database for this project (needs CREATE privilege, e.g. root in docker-compose)
-    if ($migrate) {
-        try {
-            $pdo->exec("CREATE DATABASE IF NOT EXISTS `$name` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci");
-        } catch (PDOException $e) {
-            // no privilege: fall through, USE below fails with a clear message if it doesn't exist
-        }
-    }
+    // USE first: CREATE DATABASE only when it is missing (one round trip per request instead of two)
     try {
         $pdo->exec("USE `$name`");
     } catch (PDOException $e) {
-        http_response_code(500);
-        exit('Database "' . h($name) . '" is not available: ' . h($e->getMessage()));
+        if ($migrate) {
+            try {
+                $pdo->exec("CREATE DATABASE IF NOT EXISTS `$name` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci");
+            } catch (PDOException $e2) {
+                // no privilege: USE below fails with a clear message
+            }
+        }
+        try {
+            $pdo->exec("USE `$name`");
+        } catch (PDOException $e3) {
+            http_response_code(500);
+            exit('Database "' . h($name) . '" is not available: ' . h($e3->getMessage()));
+        }
     }
 
     if ($migrate) {
-        runMigrations($pdo);
+        runMigrations($pdo, true);
     }
 
     return $pdo;

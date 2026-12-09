@@ -1,14 +1,68 @@
-# Apache 2.4: keeps the non-public files of this project off the web.
-# php:8.2-apache serves /var/www/ with "AllowOverride All"; mod_rewrite is not enabled, so nothing here needs it.
-# The PHP built-in server (start-offline.sh) ignores .htaccess: index.php blocks the same paths in its router.
-# Folders with server-side code only (config/ includes/ components/ tests/ scripts/ docs/) have their own .htaccess.
-
+DirectoryIndex index.html index.php
+# No folder listings (/_astro/, /_static/ ...): 403 instead.
 Options -Indexes
 
-# Dot files and dot folders: .git/, .htaccess, .env, editor swap files ...
-RedirectMatch 404 /\.
-
-# Archives, backups, dumps, logs, docs and shell scripts that end up in the folder are never served
-<FilesMatch "\.(zip|tar|t?gz|7z|rar|bak|old|orig|swp|tmp|log|sql|sqlite|md|sh|bat|dist)$">
+# ---- Never served: dotfiles and database files --------------------------------
+# .git/ (the whole repository, history included), .env (database login), and
+# every .sql dump / schema. Uses mod_authz_core (always loaded) — not
+# mod_rewrite, which isn't enabled in the Docker image (there the clean-URL
+# rules below are skipped and only /<name>.html works). Internal folders
+# (frontend/, docs/, config/, includes/, scripts/, tests/) carry their own deny
+# .htaccess.
+<If "%{REQUEST_URI} =~ m#/\.#">
+    Require all denied
+</If>
+# dist/ is the raw build (npm run deploy copies it to the root); rebuilt each
+# time, so it can't carry its own .htaccess.
+# Case-insensitive (here and in the FilesMatch rules below): Windows (XAMPP)
+# file names are, so /DIST/ or /README.MD reach the same file. The dotfile rule
+# above needs no flag ("." has no case).
+<If "%{REQUEST_URI} =~ m#/dist/#i">
+    Require all denied
+</If>
+<FilesMatch "(?i)\.sql$">
     Require all denied
 </FilesMatch>
+# Node manifests, notes, logs, archives, backups, editor leftovers, databases and
+# shell/batch scripts (README.md, OFFLINE.md, start-offline.sh/.bat, *.zip ...).
+<FilesMatch "(?i)(^package(-lock)?\.json$|^tsconfig\.json$|\.(zip|tar|t?gz|7z|rar|bak|old|orig|swp|tmp|log|sql|sqlite|md|sh|bat|dist)$)">
+    Require all denied
+</FilesMatch>
+# PHP back end: config/ (database login, admin password), includes/, scripts/
+# and tests/ are only included by PHP or run from the CLI. Each carries its own
+# "Require all denied" .htaccess; api/ and the root *.php shims stay public.
+
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+
+    # 1. Do not rewrite direct API or PHP calls
+    RewriteCond %{REQUEST_URI} \.php$ [NC,OR]
+    RewriteCond %{REQUEST_URI} ^.*/api/ [NC]
+    RewriteRule .* - [L]
+
+    # 2. Serve actual existing files, directories, or assets directly
+    RewriteCond %{REQUEST_FILENAME} -f [OR]
+    RewriteCond %{REQUEST_FILENAME} -d
+    RewriteRule .* - [L]
+
+    # 3. Clean URLs for Astro generated pages (e.g., /dashboard_iot -> dashboard_iot.html)
+    RewriteCond %{REQUEST_FILENAME}.html -f
+    RewriteRule ^(.*)$ $1.html [L]
+</IfModule>
+
+# ---- Caching: always check for a new page, keep the built files ----------------
+# Each deploy gives the files in _astro/ new names (a hash of their content) and
+# writes new .html pages that point at them. So a page must never be reused from
+# the browser cache without asking the server first (an old page asks for old
+# file names), while _astro/ files never change under one name and can be kept.
+# Needs mod_headers (on in XAMPP; not loaded in the Docker image, where this
+# block is skipped). npm run deploy also keeps old _astro/ files
+# for 14 days, so tabs opened before a deploy keep working either way.
+<IfModule mod_headers.c>
+    <FilesMatch "\.html$">
+        Header set Cache-Control "no-cache"
+    </FilesMatch>
+    <If "%{REQUEST_URI} =~ m#/_astro/#">
+        Header set Cache-Control "public, max-age=31536000, immutable"
+    </If>
+</IfModule>

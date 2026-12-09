@@ -10,8 +10,9 @@ declare(strict_types=1);
 // ──────────────────────────────────────────────
 
 // Zone parameter (validated against the zones table; unknown / deleted zones fall back to DEFAULT_ZONE)
-// ?zone=ALL is the "All Zones" view: every enabled zone that has shelves, each shown as its own Defect Matrix
-$zone              = normalizeZoneView(qs('zone', DEFAULT_ZONE));
+// ?zone=ALL is the "All Zones" view: every enabled zone that has shelves, each shown as its own Defect Matrix.
+// A page opened without ?zone= starts in All Zones (the pages send the zone they show explicitly afterwards).
+$zone              = normalizeZoneView(qs('zone', ALL_ZONES));
 $isAllZones        = isAllZones($zone);
 $viewZones         = viewZones($zone);               // zones this page lists (one, or all of them)
 if ($isAllZones) {

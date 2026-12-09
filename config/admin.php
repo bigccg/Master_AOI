@@ -8,7 +8,11 @@
 
 declare(strict_types=1);
 
-return [
+// Real values (the password) live in config/admin.local.php: untracked (.gitignore), same keys, overrides these.
+// Copy config/admin.local.php.example to start. Both empty -> AOI_ADMIN_PASSWORD_HASH is used.
+// admin_password may be one string or a list of them (each plain text or a password_hash()); any one signs in.
+// Tests point AOI_ADMIN_CONFIG at a temporary file instead of rewriting this one.
+$cfg = [
     /*
      |--------------------------------------------------------------------------
      | 1. รหัสผ่านผู้ดูแลระบบ (Admin Password)
@@ -18,7 +22,7 @@ return [
      | 
      | * หากเว้นว่างไว้ ('') ระบบจะสลับไปอ่านจาก Environment Variable AOI_ADMIN_PASSWORD_HASH แทน
      */
-    'admin_password' => '5P01378', // <--- รหัสผ่านผู้ดูแลระบบสำหรับ IP อื่น
+    'admin_password' => '', // <--- ใส่รหัสจริงใน config/admin.local.php (ไม่อยู่ใน git) / real password goes in config/admin.local.php (untracked)
 
     /*
      |--------------------------------------------------------------------------
@@ -54,3 +58,13 @@ return [
      */
     'mode' => 'ip_or_password',
 ];
+
+$local = __DIR__ . '/admin.local.php';
+if (is_file($local)) {
+    $override = require $local;
+    if (is_array($override)) {
+        $cfg = array_replace($cfg, $override);
+    }
+}
+
+return $cfg;

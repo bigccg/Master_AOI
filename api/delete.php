@@ -58,7 +58,7 @@ if ($id <= 0) {
 $pdo = db();
 
 try {
-    $st = $pdo->prepare('DELETE FROM boards WHERE id = ?');
+    $st = $pdo->prepare('DELETE FROM ' . tbl('boards') . ' WHERE id = ?');
     $st->execute([$id]);
     
     if ($st->rowCount() > 0) {

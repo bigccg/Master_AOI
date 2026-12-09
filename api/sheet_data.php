@@ -11,7 +11,7 @@ require_once __DIR__ . '/../config/database.php';
 
 header('Content-Type: application/json; charset=utf-8');
 
-$zone              = normalizeZoneView(qs('zone', DEFAULT_ZONE));   // ALL = the "All Zones" view
+$zone              = normalizeZoneView(qs('zone', ALL_ZONES));   // no zone = the "All Zones" view
 $isAllZones        = isAllZones($zone);
 $pdo               = db();
 $allZonesKpi       = $isAllZones ? allZonesKpi($pdo) : null;
@@ -36,7 +36,7 @@ $sp  = $isAllSheets ? 'ALL' : ($sheet !== '' ? shelfPrefix($sheet) : '');
 // ──────────────────────────────────────────────
 $tabCounts = array_fill_keys($zoneSheetKeys, 0);
 if ($hasZoneSheets && !$isAllZones) {
-    $tcSt = $pdo->prepare('SELECT sheet, COUNT(*) c FROM boards WHERE zone = ? GROUP BY sheet');
+    $tcSt = $pdo->prepare('SELECT sheet, COUNT(*) c FROM ' . tbl('boards') . ' WHERE zone = ? GROUP BY sheet');
     $tcSt->execute([$zone]);
     foreach ($tcSt as $r) {
         if (isset($tabCounts[$r['sheet']])) {
@@ -81,7 +81,7 @@ if (!$hasZoneSheets) {
     $maxShelf       = $allZonesKpi['maxShelf'];
     $shelfRangeText = $allZonesKpi['shelfRangeText'];
 } elseif ($isAllSheets) {
-    $st = $pdo->prepare('SELECT status, COUNT(*) c FROM boards WHERE zone = ? GROUP BY status');
+    $st = $pdo->prepare('SELECT status, COUNT(*) c FROM ' . tbl('boards') . ' WHERE zone = ? GROUP BY status');
     $st->execute([$zone]);
     foreach ($st as $r) {
         if (isset($cnt[$r['status']])) {
@@ -99,7 +99,7 @@ if (!$hasZoneSheets) {
         if ($shMag > $maxMagCount) $maxMagCount = $shMag;
         $shCap = $shMag * MAGAZINE_SIZE;
         $totalCapacity += $shCap;
-        $uSt = $pdo->prepare('SELECT COUNT(DISTINCT shelf_no) FROM boards WHERE zone = ? AND sheet = ? AND shelf_no BETWEEN 1 AND ?');
+        $uSt = $pdo->prepare('SELECT COUNT(DISTINCT shelf_no) FROM ' . tbl('boards') . ' WHERE zone = ? AND sheet = ? AND shelf_no BETWEEN 1 AND ?');
         $uSt->execute([$zone, $shKey, $shCap]);
         $totalUsedShelves += (int)$uSt->fetchColumn();
     }
@@ -107,12 +107,12 @@ if (!$hasZoneSheets) {
     $capacity       = max(1, $totalCapacity);
     $usedShelves    = $totalUsedShelves;
     $util           = min(100, (int)round($usedShelves / $capacity * 100));
-    $maxShelfStmt   = $pdo->prepare('SELECT COALESCE(MAX(shelf_no), 0) FROM boards WHERE zone = ?');
+    $maxShelfStmt   = $pdo->prepare('SELECT COALESCE(MAX(shelf_no), 0) FROM ' . tbl('boards') . ' WHERE zone = ?');
     $maxShelfStmt->execute([$zone]);
     $maxShelf       = (int)$maxShelfStmt->fetchColumn();
     $shelfRangeText = $total ? allSheetsRangeLabel($zone) : 'No boards yet';
 } else {
-    $st = $pdo->prepare('SELECT status, COUNT(*) c FROM boards WHERE zone = ? AND sheet = ? GROUP BY status');
+    $st = $pdo->prepare('SELECT status, COUNT(*) c FROM ' . tbl('boards') . ' WHERE zone = ? AND sheet = ? GROUP BY status');
     $st->execute([$zone, $sheet]);
     foreach ($st as $r) {
         if (isset($cnt[$r['status']])) {
@@ -125,7 +125,7 @@ if (!$hasZoneSheets) {
     $capacity    = max(1, $magCount * MAGAZINE_SIZE);
     $util        = min(100, (int)round($total / $capacity * 100));
 
-    $maxShelfStmt = $pdo->prepare('SELECT COALESCE(MAX(shelf_no), 0) FROM boards WHERE zone = ? AND sheet = ?');
+    $maxShelfStmt = $pdo->prepare('SELECT COALESCE(MAX(shelf_no), 0) FROM ' . tbl('boards') . ' WHERE zone = ? AND sheet = ?');
     $maxShelfStmt->execute([$zone, $sheet]);
     $maxShelf       = (int)$maxShelfStmt->fetchColumn();
     $shelfRangeText = $total ? "Shelf {$sp}1 - {$sp}{$maxShelf}" : 'No boards yet';
@@ -146,7 +146,7 @@ if ($hasZoneSheets && $modalSheet !== '') {
     $modalMagCount = magazineCount($pdo, $modalSheet);
     $modalCapacity = $modalMagCount * MAGAZINE_SIZE;
 
-    $st = $pdo->prepare('SELECT id, shelf, shelf_no, status, pcs_status, code, product FROM boards WHERE zone = ? AND sheet = ?');
+    $st = $pdo->prepare('SELECT id, shelf, shelf_no, status, pcs_status, code, product FROM ' . tbl('boards') . ' WHERE zone = ? AND sheet = ?');
     $st->execute([$zone, $modalSheet]);
     foreach ($st as $r) {
         $no = (int)$r['shelf_no'];

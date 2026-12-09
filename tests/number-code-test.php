@@ -4,7 +4,7 @@
  *   (ก) runMigrations() twice: no error; the duplicate check and its error_log run at most once per hour
  *   (ข) old DB with cross-sheet duplicate codes: uq_code not added, editing without code change succeeds, duplicate/invalid code on edit rejected, new saves get MAX+1 without collisions
  *   (ค) old DB without duplicates: uq_code added, uq_sheet_code dropped (also once duplicates are fixed)
- *   (ง) GET_LOCK not granted: no INSERT, 503 + CODE_LOCK_BUSY_ERROR (saveBoardRecord, api/save.php, index.php)
+ *   (ง) GET_LOCK not granted: no INSERT, 503 + CODE_LOCK_BUSY_ERROR (saveBoardRecord, api/save.php)
  *   (จ) scripts/check-duplicate-codes.php runs from the CLI, changes nothing, refuses web requests
  *   (ฉ) web: saving in General works; empty zones (AIXZ / Automotive) are rejected with EMPTY_ZONE_INSERT_ERROR
  *
@@ -12,7 +12,7 @@
  * aoi_test_<run>_* and drops them at the end; Master_AoI is never touched. Needs CREATE / DROP DATABASE
  * (root in docker-compose). (ง) holds GET_LOCK('aoi_board_number_code') for about 15 s in total.
  *
- *   docker exec php_app_web php /var/www/html/aoi-web-php/tests/number-code-test.php
+ *   docker exec php_app_web php /var/www/html/master_aoi/tests/number-code-test.php
  */
 
 declare(strict_types=1);
@@ -282,7 +282,7 @@ function http(string $method, string $path, array $form = []): array
     }
     $ctx  = stream_context_create(['http' => [
         'method' => $method, 'header' => implode("\r\n", $headers), 'content' => $content,
-        'ignore_errors' => true, 'follow_location' => 0, 'timeout' => 30,
+        'ignore_errors' => true, 'follow_location' => 0, 'timeout' => 120,   // first request runs every migration (AOI + SPI tables) on a fresh test DB
     ]]);
     $body = (string)@file_get_contents($base . $path, false, $ctx);
     $head = function_exists('http_get_last_response_headers') ? (http_get_last_response_headers() ?? []) : ($http_response_header ?? []);
@@ -620,9 +620,10 @@ try {
     $base = "http://127.0.0.1:$port";
 
     if ($up) {
-        [$status, $html] = http('GET', '/?zone=General&sheet=B200_Gen');
-        $csrf = preg_match('/window\.csrfToken = "([0-9a-f]+)"/', $html, $m) ? $m[1] : '';
-        check('GET index.php (General / B200_Gen): 200 + CSRF token', $status === 200 && $csrf !== '', "status=$status");
+        // master_aoi: no index.php page (React views); the page state comes from api/bootstrap.php
+        [$status, $body] = http('GET', '/api/bootstrap.php?page=board&zone=General&sheet=B200_Gen');
+        $csrf = (string)((json_decode($body, true) ?? [])['data']['csrfToken'] ?? '');
+        check('GET api/bootstrap.php (General / B200_Gen): 200 + CSRF token', $status === 200 && $csrf !== '', "status=$status");
 
         $form = static fn(array $over = []): array => array_merge([
             'csrf' => $csrf, 'action' => 'save', 'id' => '0', 'code' => '', 'zone' => 'General', 'sheet' => 'B200_Gen',
@@ -646,21 +647,14 @@ try {
         }
         check('(ฉ) ไม่มีแถวใหม่จากโซนว่าง / nothing saved for empty zones', rowCount($web) === 1);
 
-        preg_match("/const EMPTY_ZONE_INSERT_MSG = '([^']+)'/", (string)file_get_contents("$root/assets/js/core/messages.js"), $m);
-        check('(ฉ) ข้อความฝั่ง JS (กดเพิ่มในโซนว่าง) ตรงกับ PHP / JS copy matches PHP', ($m[1] ?? '') === EMPTY_ZONE_INSERT_ERROR);
+        // master_aoi: the JS copy of EMPTY_ZONE_INSERT_ERROR and the non-AJAX index.php form live in the React views now
+        [$status, $body] = http('GET', '/api/bootstrap.php?page=board&zone=AIXZ');
+        check('(ฉ) โซน AIXZ (ยังไม่มีชีต) เปิดได้ / empty-zone bootstrap resolves',
+            $status === 200 && ((json_decode($body, true) ?? [])['data']['zone'] ?? '') === 'AIXZ', "status=$status");
 
-        [$status, $html] = http('GET', '/?zone=AIXZ');
-        check('(ฉ) หน้าโซน AIXZ (ยังไม่มีชีต) เปิดได้ / empty-zone page renders',
-            $status === 200 && str_contains($html, 'window.initialZone = "AIXZ"'), "status=$status");
-
-        [$status] = http('POST', '/?zone=General&sheet=B200_Gen', $form(['shelf' => 'B2']));
-        check('(ฉ) index.php (ไม่ใช้ AJAX) บันทึก General ได้: 302 / non-AJAX save redirects', $status === 302 && rowCount($web) === 2, "status=$status");
-        [, $html] = http('GET', '/?zone=General&sheet=B200_Gen');
-        check('(ฉ) หลัง redirect แสดงข้อความบันทึกสำเร็จ / flash shown after redirect',
-            str_contains($html, 'บันทึกข้อมูลลงโซน General · ชีต B200_Gen เรียบร้อยแล้ว'));
-        [$status, $html] = http('POST', '/?zone=AIXZ', $form(['zone' => 'AIXZ', 'sheet' => '']));
-        check('(ฉ) index.php (ไม่ใช้ AJAX) โซนว่าง: แสดง EMPTY_ZONE_INSERT_ERROR / non-AJAX empty zone shows the error',
-            $status === 200 && str_contains($html, h(EMPTY_ZONE_INSERT_ERROR)) && rowCount($web) === 2, "status=$status");
+        [$status, $body] = http('POST', '/api/save.php', $form(['shelf' => 'B2']));
+        check('(ฉ) api/save.php บันทึก General แถวที่ 2 ได้ / second save succeeds',
+            $status === 200 && (json_decode($body, true)['success'] ?? null) === true && rowCount($web) === 2, "status=$status $body");
 
         $holder = connect();
         $locked = (int)$holder->query("SELECT GET_LOCK('aoi_board_number_code', 10)")->fetchColumn() === 1;
@@ -668,9 +662,6 @@ try {
         $json = json_decode($body, true) ?? [];
         check('(ง) api/save.php ขณะ lock ไม่ว่าง: 503 + success=false + CODE_LOCK_BUSY_ERROR',
             $locked && $status === 503 && ($json['success'] ?? null) === false && ($json['errors'] ?? []) === [CODE_LOCK_BUSY_ERROR], "status=$status $body");
-        [$status, $html] = http('POST', '/?zone=General&sheet=B200_Gen', $form(['shelf' => 'B3']));
-        check('(ง) index.php (ไม่ใช้ AJAX) ขณะ lock ไม่ว่าง: แสดง CODE_LOCK_BUSY_ERROR',
-            $status === 200 && str_contains($html, h(CODE_LOCK_BUSY_ERROR)), "status=$status");
         check('(ง) ไม่มีแถวใหม่ระหว่าง lock ไม่ว่าง / nothing saved while the lock was busy', rowCount($web) === 2);
         $holder->query("SELECT RELEASE_LOCK('aoi_board_number_code')");
         [$status, $body] = http('POST', '/api/save.php', $form(['shelf' => 'B3']));

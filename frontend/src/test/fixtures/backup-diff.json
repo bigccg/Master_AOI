@@ -1,0 +1,84 @@
+{
+ "success": true,
+ "data": {
+  "snapshot": {
+   "id": 3,
+   "snapshot_uid": "uid3",
+   "snapshot_type": "manual",
+   "type_label": "สร้างเอง (Manual Checkpoint)",
+   "period_ym": "2026-12",
+   "period_label": "ธันวาคม 2569",
+   "title": "ก่อนปรับปรุงข้อมูล",
+   "board_count": 120,
+   "program_count": 4,
+   "zone_count": 3,
+   "sheet_count": 15,
+   "last_number_code": "AOI-P1-26-12-120",
+   "checksum": "3abcdef0123456789",
+   "short_hash": "3abcdef0",
+   "created_by": "admin",
+   "created_at": "2026-12-05 10:00:00"
+  },
+  "current": {
+   "board_count": 125,
+   "program_count": 4,
+   "zone_count": 3,
+   "sheet_count": 15,
+   "last_number_code": "AOI-P1-26-12-125",
+   "status_counts": {
+    "G": 80,
+    "D": 30,
+    "GD": 15
+   }
+  },
+  "is_identical": false,
+  "boards_diff": {
+   "added_since_snapshot_count": 1,
+   "deleted_since_snapshot_count": 1,
+   "modified_since_snapshot_count": 1,
+   "added_since_snapshot": [
+    {
+     "code": "AOI-P1-26-12-125",
+     "sheet": "CD300",
+     "shelf": "CD5",
+     "product": "PROD-X",
+     "status": "G",
+     "side": "F-Side"
+    }
+   ],
+   "deleted_since_snapshot": [
+    {
+     "code": "AOI-P1-26-12-090",
+     "sheet": "CD300",
+     "shelf": "CD3",
+     "product": "PROD-X",
+     "status": "G",
+     "side": "F-Side"
+    }
+   ],
+   "modified_since_snapshot": [
+    {
+     "code": "AOI-P1-26-12-100",
+     "sheet": "CD300",
+     "shelf": "CD4",
+     "product": "PROD-X",
+     "status": "G",
+     "side": "F-Side",
+     "changes": {
+      "status": {
+       "current": "D",
+       "snapshot": "G"
+      }
+     }
+    }
+   ]
+  },
+  "magazines_diff": [],
+  "programs_diff": {
+   "added_since_snapshot_count": 0,
+   "deleted_since_snapshot_count": 0,
+   "modified_since_snapshot_count": 0
+  },
+  "topology_diff_count": 0
+ }
+}

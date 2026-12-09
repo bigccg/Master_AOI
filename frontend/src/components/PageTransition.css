@@ -1,0 +1,580 @@
+/*
+ * PageTransition.css — "Liquid Orb" page-change overlay (PageTransition.tsx,
+ * markup in layouts/SmfLayout.astro) + compact inline loader (Loading.tsx).
+ * The overlay is "Light Glass" (user 2026-12-07): every colour comes from the
+ * --lg-* palette on .pt-root. The "light" theme (and no theme) gets the exact
+ * Light Glass palette — pale sky ground, pastel light pools, a clear frosted
+ * orb with blue liquid, navy ink; every other theme gets the same glass
+ * recoloured from its own daisyUI tokens (data-theme is set before the first
+ * paint by the script in SmfLayout.astro). The inline
+ * loader takes its colours from DaisyUI v5 tokens (--color-*), aliased below.
+ */
+
+.pt-inline {
+  --b1: var(--color-base-100);
+  --b2: var(--color-base-200);
+  --b3: var(--color-base-300);
+  --bc: var(--color-base-content);
+  --p1: var(--color-primary);
+  --ac: var(--color-accent);
+  --ok: var(--color-success);
+  --mut: color-mix(in oklab, var(--bc) 62%, transparent);
+  --hair: color-mix(in oklab, var(--bc) 10%, transparent);
+  --line: color-mix(in oklab, var(--bc) 45%, transparent);
+  --trk: color-mix(in oklab, var(--b3) 75%, transparent);
+  --mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+/* ───────────── Page transition overlay ───────────── */
+
+.pt-root {
+  --pt-p: 0;
+  --orb: clamp(200px, 38vmin, 340px);
+  --ease-hypr: cubic-bezier(0.05, 0.9, 0.1, 1.05);
+
+  position: fixed;
+  inset: 0;
+  z-index: 2000;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(32px, 7vh, 60px);
+  /* palette from the active daisyUI theme */
+  --lg-bg: var(--color-base-200);
+  --lg-bg-hi: var(--color-base-100);
+  --lg-bg-lo: var(--color-base-300);
+  --lg-ink: var(--color-base-content);
+  --lg-mut: color-mix(in oklab, var(--color-base-content) 70%, var(--color-base-200));
+  --lg-code: color-mix(in oklab, var(--color-primary) 72%, var(--color-base-content));
+  --lg-a1: var(--color-primary);
+  --lg-a2: var(--color-secondary);
+  --lg-a3: var(--color-info);
+  --lg-ok: var(--color-success);
+  --lg-glass: var(--color-base-100);
+  --lg-shine: #fff;
+  --lg-shadow: color-mix(in oklab, var(--color-primary) 30%, #000);
+  /* glass strength: body (centre / middle / edge), rim, drop shadow */
+  --lg-g1: 55%;
+  --lg-g2: 24%;
+  --lg-g3: 14%;
+  --lg-rim: 28%;
+  --lg-drop: 40%;
+  background: linear-gradient(180deg, var(--lg-bg-hi), var(--lg-bg) 55%, var(--lg-bg-lo));
+  color: var(--lg-ink);
+  color-scheme: inherit;
+  font-family: "Inter Variable", Inter, "Prompt", system-ui, sans-serif;
+  user-select: none;
+
+  /* hidden by default; exit = fade + slight scale-up, then visibility off */
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transform: scale(1.02);
+  transition:
+    opacity 0.32s cubic-bezier(0.4, 0, 0.2, 1),
+    transform 0.32s cubic-bezier(0.4, 0, 0.2, 1),
+    visibility 0s linear 0.32s;
+}
+
+.pt-root.pt-on {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transform: none;
+  transition: none;
+  animation: pt-in 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@keyframes pt-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.pt-root *,
+.pt-root *::before,
+.pt-root *::after {
+  box-sizing: border-box;
+}
+
+/* "light" theme (the default) and no theme: the exact Light Glass palette */
+:root[data-theme="light"] .pt-root,
+:root:not([data-theme]) .pt-root {
+  --lg-bg: #eef3fb;
+  --lg-bg-hi: #f6f9ff;
+  --lg-bg-lo: #e8eefa;
+  --lg-ink: #14204a;
+  --lg-mut: #4a5784;
+  --lg-code: #3f5fc8;
+  --lg-a1: #3d7bff;
+  --lg-a2: #c8a0ff;
+  --lg-a3: #6fd0ff;
+  --lg-ok: #12b76a;
+  --lg-glass: #ffffff;
+  --lg-shine: #ffffff;
+  --lg-shadow: #28468f;
+  --lg-g1: 90%;
+  --lg-g2: 45%;
+  --lg-g3: 35%;
+  --lg-rim: 90%;
+  --lg-drop: 18%;
+  color-scheme: light;
+}
+
+/* Background light */
+.lo-bg {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.lo-bg i {
+  position: absolute;
+  border-radius: 50%;
+  aspect-ratio: 1;
+}
+.lo-b1 {
+  left: 10%;
+  top: -32%;
+  width: min(860px, 90vw);
+  background: radial-gradient(circle, color-mix(in oklab, var(--lg-a1) 34%, transparent), transparent 62%);
+  animation: lo-drift-a 22s ease-in-out infinite;
+}
+.lo-b2 {
+  right: -14%;
+  bottom: -42%;
+  width: min(900px, 95vw);
+  background: radial-gradient(circle, color-mix(in oklab, var(--lg-a2) 30%, transparent), transparent 62%);
+  animation: lo-drift-b 26s ease-in-out infinite;
+}
+.lo-b3 {
+  left: -16%;
+  bottom: -25%;
+  width: min(640px, 70vw);
+  background: radial-gradient(circle, color-mix(in oklab, var(--lg-a3) 28%, transparent), transparent 62%);
+  animation: lo-drift-b 20s ease-in-out infinite reverse;
+}
+
+.lo-brand {
+  position: absolute;
+  top: 28px;
+  left: 32px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+/* Orb */
+.lo-orb {
+  position: relative;
+  flex: none;
+  width: var(--orb);
+  height: var(--orb);
+  animation: lo-float 6s ease-in-out infinite;
+}
+.lo-glow {
+  position: absolute;
+  inset: -20%;
+  border-radius: 50%;
+  background: radial-gradient(circle, color-mix(in oklab, var(--lg-a1) 30%, transparent), transparent 62%);
+}
+.lo-orbit {
+  position: absolute;
+  inset: -19%;
+  transform: rotateX(72deg) rotateZ(-18deg);
+}
+.lo-ring {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  border: 1px solid color-mix(in oklab, var(--lg-a1) 25%, transparent);
+  animation: lo-spin 9s linear infinite;
+}
+.lo-sat {
+  position: absolute;
+  top: -5px;
+  left: calc(50% - 5px);
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--lg-a1);
+  box-shadow: 0 0 14px 3px color-mix(in oklab, var(--lg-a1) 45%, transparent);
+}
+.lo-glass {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: 50%;
+  background: radial-gradient(
+    circle at 32% 26%,
+    color-mix(in oklab, var(--lg-glass) var(--lg-g1), transparent),
+    color-mix(in oklab, var(--lg-glass) var(--lg-g2), transparent) 45%,
+    color-mix(in oklab, var(--lg-glass) var(--lg-g3), transparent) 75%
+  );
+  box-shadow:
+    inset 0 0 0 1px color-mix(in oklab, var(--lg-shine) var(--lg-rim), transparent),
+    inset 0 0 0 2px color-mix(in oklab, var(--lg-a1) 18%, transparent),
+    inset 0 -40px 70px color-mix(in oklab, var(--lg-a1) 16%, transparent),
+    inset 0 24px 40px color-mix(in oklab, var(--lg-glass) var(--lg-g2), transparent),
+    0 30px 80px color-mix(in oklab, var(--lg-shadow) var(--lg-drop), transparent),
+    0 6px 18px color-mix(in oklab, var(--lg-shadow) 8%, transparent);
+  -webkit-backdrop-filter: blur(18px) saturate(190%);
+  backdrop-filter: blur(18px) saturate(190%);
+  animation: lo-morph 9s ease-in-out infinite;
+}
+.lo-liquid {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: calc(max(4, var(--pt-p)) * 1%);
+  transition: height 0.5s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.lo-wave {
+  position: absolute;
+  left: -50%;
+  width: 200%;
+  aspect-ratio: 1;
+  animation: lo-spin 7s linear infinite;
+}
+.lo-w1 {
+  top: calc(var(--orb) * -0.047);
+  border-radius: 42%;
+  background: linear-gradient(180deg, color-mix(in oklab, var(--lg-a3) 45%, transparent), color-mix(in oklab, var(--lg-a1) 55%, transparent));
+}
+.lo-w2 {
+  top: calc(var(--orb) * -0.018);
+  border-radius: 45%;
+  background: linear-gradient(180deg, color-mix(in oklab, var(--lg-a3) 70%, transparent), color-mix(in oklab, var(--lg-a1) 80%, transparent));
+  animation-duration: 11s;
+  animation-direction: reverse;
+}
+.lo-spec {
+  position: absolute;
+  left: 17%;
+  top: 9%;
+  width: 36%;
+  height: 18%;
+  border-radius: 50%;
+  background: radial-gradient(ellipse, color-mix(in oklab, var(--lg-shine) 90%, transparent), transparent 70%);
+  transform: rotate(-28deg);
+}
+.lo-spec2 {
+  left: auto;
+  top: auto;
+  right: 16%;
+  bottom: 12%;
+  width: 16%;
+  height: 7%;
+  background: radial-gradient(ellipse, color-mix(in oklab, var(--lg-shine) 60%, transparent), transparent 70%);
+}
+.lo-val {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: calc(var(--orb) * 0.247);
+  letter-spacing: -0.035em;
+  line-height: 1;
+  font-weight: 300;
+  font-variant-numeric: tabular-nums;
+  color: var(--lg-ink);
+  text-shadow: 0 0 18px color-mix(in oklab, var(--lg-bg-hi) 90%, transparent), 0 1px 0 color-mix(in oklab, var(--lg-bg-hi) 70%, transparent);
+}
+.lo-val small {
+  margin-left: 0.06em;
+  font-size: 0.36em;
+  letter-spacing: 0;
+}
+
+/* Labels */
+.lo-text {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 0 24px;
+  text-align: center;
+  animation: lo-rise 1s var(--ease-hypr) 0.2s both;
+}
+.lo-code {
+  font-size: 12px;
+  letter-spacing: 0.33em;
+  color: var(--lg-code);
+}
+.lo-title {
+  font-size: clamp(30px, 5vw, 44px);
+  font-weight: 300;
+  letter-spacing: -0.02em;
+  line-height: 1.15;
+  text-wrap: balance;
+}
+.lo-sub {
+  margin: 0;
+  font-size: clamp(15px, 2vw, 17px);
+  font-weight: 300;
+  line-height: 1.5;
+  color: var(--lg-mut);
+}
+.lo-pill {
+  margin-top: 14px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  min-height: 44px;
+  padding: 8px 20px;
+  border-radius: 99px;
+  font-size: 14px;
+  color: var(--lg-ink);
+  background: color-mix(in oklab, var(--lg-glass) var(--lg-g1), transparent);
+  box-shadow:
+    inset 0 0 0 1px color-mix(in oklab, var(--lg-shine) var(--lg-rim), transparent),
+    0 0 0 1px color-mix(in oklab, var(--lg-a1) 16%, transparent),
+    0 8px 24px color-mix(in oklab, var(--lg-shadow) 10%, transparent);
+  -webkit-backdrop-filter: blur(18px) saturate(190%);
+  backdrop-filter: blur(18px) saturate(190%);
+}
+.lo-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--lg-a1);
+  box-shadow: 0 0 10px color-mix(in oklab, var(--lg-a1) 60%, transparent);
+  animation: lo-pulse 1.4s ease-in-out infinite;
+  transition: background-color 0.18s, box-shadow 0.18s;
+}
+
+/* Edge progress bar */
+.lo-bar {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 3px;
+  background: color-mix(in oklab, var(--lg-ink) 8%, transparent);
+}
+.lo-bar-fill {
+  display: block;
+  height: 100%;
+  background: linear-gradient(90deg, var(--lg-a1), var(--lg-a3));
+  box-shadow: 0 0 12px color-mix(in oklab, var(--lg-a1) 45%, transparent);
+  transform-origin: left;
+  transform: scaleX(calc(var(--pt-p) / 100));
+  transition: transform 0.3s ease-out;
+}
+
+/* Lock-on (READY) */
+.pt-done .lo-dot {
+  background: var(--lg-ok);
+  box-shadow: 0 0 10px color-mix(in oklab, var(--lg-ok) 55%, transparent);
+}
+
+[data-pt-focused] {
+  outline: none;
+}
+
+@keyframes lo-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes lo-morph {
+  0%,
+  100% {
+    border-radius: 50% 50% 50% 50% / 50% 50% 50% 50%;
+  }
+  25% {
+    border-radius: 56% 44% 52% 48% / 47% 56% 44% 53%;
+  }
+  50% {
+    border-radius: 46% 54% 44% 56% / 55% 45% 55% 45%;
+  }
+  75% {
+    border-radius: 53% 47% 57% 43% / 44% 53% 47% 56%;
+  }
+}
+@keyframes lo-float {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-14px);
+  }
+}
+@keyframes lo-drift-a {
+  0%,
+  100% {
+    transform: translate(0, 0) scale(1);
+  }
+  50% {
+    transform: translate(120px, 70px) scale(1.18);
+  }
+}
+@keyframes lo-drift-b {
+  0%,
+  100% {
+    transform: translate(0, 0);
+  }
+  50% {
+    transform: translate(-110px, -80px);
+  }
+}
+@keyframes lo-rise {
+  from {
+    opacity: 0;
+    transform: translateY(24px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes lo-pulse {
+  0%,
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.35;
+    transform: scale(0.7);
+  }
+}
+
+@media (max-width: 600px) {
+  .lo-brand {
+    top: 18px;
+    left: 20px;
+    font-size: 13px;
+  }
+  .lo-code {
+    letter-spacing: 0.2em;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pt-root,
+  .pt-root.pt-on {
+    transform: none;
+    animation: none;
+  }
+  .pt-root {
+    transition: opacity 0.18s linear, visibility 0s linear 0.18s;
+  }
+  .pt-root.pt-on {
+    transition: opacity 0.18s linear;
+  }
+  .pt-root *,
+  .pt-root *::before,
+  .pt-root *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
+@media print {
+  .pt-root {
+    display: none !important;
+  }
+}
+
+/* ───────────── Inline loader (Loading.tsx) ───────────── */
+
+.pt-inline {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 3rem 1rem;
+  color: var(--bc);
+}
+.pt-inline-code {
+  font: 10px var(--mono);
+  letter-spacing: 0.16em;
+  color: var(--mut);
+}
+.pt-il {
+  position: relative;
+  width: 160px;
+  max-width: 100%;
+  height: 18px;
+}
+.pt-il > * {
+  position: absolute;
+}
+.pt-il-ex {
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: var(--line);
+}
+.pt-il-ex.pt-r {
+  right: 0;
+}
+.pt-il-base {
+  left: 0;
+  right: 0;
+  top: 50%;
+  height: 1px;
+  background: var(--line);
+}
+.pt-il-seg {
+  left: 0;
+  top: calc(50% - 1px);
+  width: 48px;
+  height: 2px;
+  background: var(--p1);
+  animation: pt-il-slide 1.2s ease-in-out infinite alternate;
+}
+.pt-il-seg::after {
+  content: "";
+  position: absolute;
+  right: -1px;
+  top: -4px;
+  border: 5px solid transparent;
+  border-left: 8px solid var(--p1);
+  border-right: 0;
+}
+.pt-il-ar {
+  left: 0;
+  top: calc(50% - 5px);
+  border: 5px solid transparent;
+  border-right: 8px solid var(--p1);
+  border-left: 0;
+}
+.pt-inline-label {
+  font: 500 12.5px "Inter Variable", Inter, Prompt, system-ui, sans-serif;
+  color: var(--mut);
+  text-align: center;
+}
+
+@keyframes pt-il-slide {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(112px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pt-il-seg {
+    animation: none;
+    width: 100%;
+  }
+}

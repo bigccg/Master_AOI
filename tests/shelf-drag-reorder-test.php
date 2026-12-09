@@ -8,6 +8,8 @@
 
 declare(strict_types=1);
 
+// Deliberate deviation from AOI: protect the real database (Master_AoI); needs AOI_DB_NAME = a throwaway DB.
+require_once __DIR__ . '/require-test-db.php';
 require_once __DIR__ . '/../config/database.php';
 require_once __DIR__ . '/../includes/admin-auth.php';
 require_once __DIR__ . '/../includes/topology-manager.php';

@@ -3,7 +3,7 @@
  * Automated Test Suite for Monthly Data Backup & Restore ("Data Time-Machine")
  *
  * Run via CLI:
- *   docker exec -w /var/www/html/aoi-web-php php_app_web php tests/backup-test.php
+ *   docker exec -w /var/www/html/master_aoi php_app_web php tests/backup-test.php
  *
  * Tests both SQLite (:memory:) and MySQL (disposable test database) for:
  *   1. Backup settings & configurable retention months (default 12 months, validation 1..60)

@@ -1,0 +1,16 @@
+---
+// One HTML file per entry in PAGE_META (programs.html, ...). Each is
+// the same SmfLayout shell; React Router picks the page from the URL.
+import SmfLayout from '../layouts/SmfLayout.astro';
+import { documentTitleOf, PAGE_META } from '../routes/pages';
+
+export function getStaticPaths() {
+  return PAGE_META.map((p) => ({ params: { page: p.file }, props: { title: documentTitleOf(p) } }));
+}
+
+interface Props {
+  title: string;
+}
+---
+
+<SmfLayout title={Astro.props.title} />

@@ -9,7 +9,7 @@
  *         update  label, short_label, sort_order, is_active - the key never changes.
  *         disable not DEFAULT_ZONE, and no enabled sheet left in it.
  *         delete  not DEFAULT_ZONE, no sheet and no board record stored with the zone.
- *   sheet create  in an enabled zone; key as above (not ALL) and shelf_prefix A-Z (1-3), both unique system-wide
+ *   sheet create  in an enabled zone; key as above (not ALL) and shelf_prefix 1-3 chars, a letter first then letters / digits (A, CD, A2), shelf prefix may be shared
  *                 (boards.shelf stores prefix + number); dot colour from SHEET_DOT_PALETTE; starts with 1 Magazine.
  *         update  label, shelf_prefix, dot_color, sort_order, is_active - the key never changes; a new shelf_prefix
  *                 rewrites boards.shelf (prefix + shelf_no) of the sheet's records; enable needs an enabled zone.
@@ -22,7 +22,7 @@ declare(strict_types=1);
 
 // Field rules, shared with the manager form through topologyManagerData()['rules'] (JS RegExp compatible)
 const TOPOLOGY_KEY_PATTERN         = '^(?=[A-Za-z0-9_]*[A-Za-z])[A-Za-z0-9_]{1,30}$';
-const TOPOLOGY_PREFIX_PATTERN      = '^[A-Z]{1,3}$';
+const TOPOLOGY_PREFIX_PATTERN      = '^[A-Z][A-Z0-9]{0,2}$';   // 1-3 chars, a letter first (A, CD, A2); parseShelf() strips the sheet's own prefix, so digits are unambiguous
 const TOPOLOGY_LABEL_MAX           = 60;
 const TOPOLOGY_SHORT_MAX           = 30;
 const TOPOLOGY_ORDER_MAX           = 9999;
@@ -44,8 +44,8 @@ function topologyCopy(): array
         'sheet_key_taken'     => 'ใช้รหัส Shelf "{key}" ไม่ได้ เนื่องจากมี Shelf "{existing}" ในโซน {zone} อยู่แล้ว (รหัส Shelf ต้องไม่ซ้ำทั้งระบบ และไม่แยกตัวพิมพ์เล็ก/ใหญ่) กรุณาใช้รหัสอื่น / Shelf key "{key}" is taken by shelf "{existing}" in zone {zone} (shelf keys are unique system-wide and ignore case). Please choose another key.',
         'zone_key_reserved'   => 'ใช้รหัสโซน "{key}" ไม่ได้ เนื่องจากระบบสงวนคำนี้ไว้สำหรับตัวเลือก ทุกโซน (All Zones) กรุณาใช้รหัสอื่น / Zone key "{key}" is reserved for the All Zones view. Please choose another key.',
         'sheet_key_reserved'  => 'ใช้รหัส Shelf "{key}" ไม่ได้ เนื่องจากระบบสงวนคำนี้ไว้สำหรับแท็บ ทุกขนาด (All Size Magazine) กรุณาใช้รหัสอื่น / Shelf key "{key}" is reserved for the All Size Magazine tab. Please choose another key.',
-        'prefix_required'     => 'กรุณากรอก Shelf prefix เนื่องจากใช้ขึ้นต้นรหัสชั้นวางทุกช่องของ Shelf นี้ (ตัวอักษรอังกฤษพิมพ์ใหญ่ 1–3 ตัว) เช่น AX → AX1, AX2 / Please enter a shelf prefix: every shelf of this sheet starts with it (1–3 capital letters), e.g. AX → AX1, AX2.',
-        'prefix_format'       => 'Shelf prefix "{prefix}" ใช้ไม่ได้ เนื่องจากต้องเป็นตัวอักษรอังกฤษ 1–3 ตัวเท่านั้น (ตัวเลขต่อท้ายระบบเติมให้เอง) กรุณาแก้ เช่น AX → AX1, AX2 / Shelf prefix "{prefix}" is not valid: use 1–3 English letters only (the system adds the number), e.g. AX → AX1, AX2.',
+        'prefix_required'     => 'กรุณากรอก Shelf prefix เนื่องจากใช้ขึ้นต้นรหัสชั้นวางทุกช่องของ Shelf นี้ (1–3 ตัว ขึ้นต้นด้วยตัวอักษรอังกฤษพิมพ์ใหญ่ ตามด้วยตัวอักษรหรือตัวเลขได้) เช่น AX → AX1, AX2 หรือ A2 → A21, A22 / Please enter a shelf prefix: every shelf of this sheet starts with it (1–3 characters, a capital letter first, then letters or digits), e.g. AX → AX1, AX2 or A2 → A21, A22.',
+        'prefix_format'       => 'Shelf prefix "{prefix}" ใช้ไม่ได้ เนื่องจากต้องยาว 1–3 ตัว ขึ้นต้นด้วยตัวอักษรอังกฤษ และมีได้เฉพาะตัวอักษรอังกฤษหรือตัวเลข (เลขช่องระบบเติมต่อท้ายให้เอง) กรุณาแก้ เช่น AX → AX1, AX2 หรือ A2 → A21, A22 / Shelf prefix "{prefix}" is not valid: use 1–3 characters, a letter first, then English letters or digits only (the system adds the slot number), e.g. AX → AX1 or A2 → A21.',
         'prefix_taken'        => 'ใช้ Shelf prefix "{prefix}" ไม่ได้ เนื่องจาก Shelf "{sheet}" ใช้อยู่แล้ว และรหัสชั้นวางต้องไม่ซ้ำทั้งระบบ กรุณาใช้ prefix อื่น / Shelf prefix "{prefix}" is already used by shelf "{sheet}"; shelf codes must be unique system-wide. Please choose another prefix.',
         'label_required'      => 'กรุณากรอกชื่อที่แสดง เนื่องจากใช้แสดงในตัวเลือกโซน แท็บ Shelf และข้อความต่าง ๆ (ไม่เกิน {max} ตัวอักษร) / Please enter a display name; it appears in the zone selector, shelf tabs and messages (up to {max} characters).',
         'label_too_long'      => 'ชื่อที่แสดงยาวเกินไป ({length}/{max} ตัวอักษร) กรุณาย่อให้ไม่เกิน {max} ตัวอักษร / The display name is too long ({length}/{max} characters). Please shorten it to {max}.',
@@ -105,9 +105,24 @@ function topologyMessage(string $code, array $params = []): string
 function topologyRecordCounts(PDO $pdo, string $column): array
 {
     $out = [];
-    foreach ($pdo->query("SELECT $column AS k, COUNT(*) AS c FROM boards GROUP BY $column") as $r) {
+    foreach ($pdo->query("SELECT $column AS k, COUNT(*) AS c FROM " . tbl('boards') . " GROUP BY $column") as $r) {
         $k = strtolower((string)$r['k']);
         $out[$k] = ($out[$k] ?? 0) + (int)$r['c'];
+    }
+    return $out;
+}
+
+/**
+ * Shelf numbers that hold a board, per sheet (lower-cased key): the Administrator page draws them as the filled
+ * cells of each Magazine. One query for the whole line; a record is a shelf_no, so the lists add up to the counts.
+ *
+ * @return array<string, int[]>
+ */
+function topologyOccupiedShelves(PDO $pdo): array
+{
+    $out = [];
+    foreach ($pdo->query('SELECT sheet, shelf_no FROM ' . tbl('boards') . ' ORDER BY sheet, shelf_no') as $r) {
+        $out[strtolower((string)$r['sheet'])][] = (int)$r['shelf_no'];
     }
     return $out;
 }
@@ -148,6 +163,7 @@ function topologyManagerData(PDO $pdo): array
     $topo         = topology($pdo);
     $sheetRecords = topologyRecordCounts($pdo, 'sheet');
     $zoneRecords  = topologyRecordCounts($pdo, 'zone');
+    $occupied     = topologyOccupiedShelves($pdo);
 
     $zones = [];
     $sheetTotal = 0;
@@ -170,6 +186,7 @@ function topologyManagerData(PDO $pdo): array
                 'is_active'  => $sh['is_active'],
                 'records'    => $records,
                 'magazines'  => magazineCount($pdo, (string)$shKey),
+                'occupied'   => $occupied[strtolower((string)$shKey)] ?? [],
                 'guards'     => sheetGuards($records, $zKey, $z['is_active']),
             ];
         }
@@ -215,6 +232,25 @@ function topologyManagerData(PDO $pdo): array
 // ──────────────────────────────────────────────
 // Input checks
 // ──────────────────────────────────────────────
+
+/**
+ * Prefix suggested from a shelf name (same rule as the form's suggestShelfPrefix): the part of the name before the
+ * first separator when it is a valid prefix (A2_250 -> A2, B2 -> B2); else its leading letters (CD300 -> CD,
+ * A150_Gen -> A); else the first two letters found; else A.
+ */
+function topologySuggestPrefix(string $label): string
+{
+    $raw = trim($label);
+    $head = preg_split('/[^A-Za-z0-9]/', $raw, 2)[0] ?? '';
+    if (preg_match('/' . TOPOLOGY_PREFIX_PATTERN . '/', strtoupper($head))) {
+        return strtoupper($head);
+    }
+    if (preg_match('/^[A-Za-z]{1,3}/', $raw, $m)) {
+        return strtoupper($m[0]);
+    }
+    $clean = preg_replace('/[^A-Za-z]/', '', $raw);
+    return strtoupper(substr((string)$clean, 0, 2)) ?: 'A';
+}
 
 /** Trimmed string field, or null when absent (arrays are treated as absent) */
 function topologyField(array $in, string $name): ?string
@@ -307,7 +343,7 @@ function topologyLock(PDO $pdo): string
 function topologyRow(PDO $pdo, string $table, string $key): ?array
 {
     $col = $table === 'zones' ? 'zone_key' : 'sheet_key';
-    $st  = $pdo->prepare("SELECT * FROM $table WHERE $col = ?" . topologyLock($pdo));
+    $st  = $pdo->prepare('SELECT * FROM ' . tbl($table) . " WHERE $col = ?" . topologyLock($pdo));
     $st->execute([$key]);
     $row = $st->fetch();
     return $row ?: null;
@@ -317,7 +353,7 @@ function topologyRow(PDO $pdo, string $table, string $key): ?array
 function topologyTakenKey(PDO $pdo, string $table, string $key): ?array
 {
     $col = $table === 'zones' ? 'zone_key' : 'sheet_key';
-    $st  = $pdo->prepare("SELECT * FROM $table WHERE LOWER($col) = LOWER(?)");
+    $st  = $pdo->prepare('SELECT * FROM ' . tbl($table) . " WHERE LOWER($col) = LOWER(?)");
     $st->execute([$key]);
     $row = $st->fetch();
     return $row ?: null;
@@ -333,14 +369,14 @@ function topologyCount(PDO $pdo, string $sql, array $params): int
 /** Next sort_order at the end of a list (step 10, like the seed) */
 function topologyNextOrder(PDO $pdo, string $table, ?string $zone = null): int
 {
-    $sql = "SELECT COALESCE(MAX(sort_order), 0) FROM $table" . ($zone !== null ? ' WHERE zone_key = ?' : '');
+    $sql = 'SELECT COALESCE(MAX(sort_order), 0) FROM ' . tbl($table) . ($zone !== null ? ' WHERE zone_key = ?' : '');
     return min(TOPOLOGY_ORDER_MAX, topologyCount($pdo, $sql, $zone !== null ? [$zone] : []) + 10);
 }
 
 function topologyAudit(PDO $pdo, string $action, string $type, string $key, ?array $before, ?array $after, string $ip): void
 {
     $json = static fn(?array $row): ?string => $row === null ? null : json_encode($row, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
-    $pdo->prepare('INSERT INTO topology_audit (action, entity_type, entity_key, before_json, after_json, ip, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
+    $pdo->prepare('INSERT INTO ' . tbl('topology_audit') . ' (action, entity_type, entity_key, before_json, after_json, ip, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
         ->execute([$action, $type, $key, $json($before), $json($after), substr($ip, 0, 45), date('Y-m-d H:i:s')]);
 }
 
@@ -414,7 +450,7 @@ function createZone(PDO $pdo, array $in, string $ip): array
             'zone_key' => $key, 'label' => $label, 'short_label' => $short,
             'sort_order' => $order ?? topologyNextOrder($pdo, 'zones'), 'is_active' => 1, 'created_at' => date('Y-m-d H:i:s'),
         ];
-        $pdo->prepare('INSERT INTO zones (zone_key, label, short_label, sort_order, is_active, created_at) VALUES (?, ?, ?, ?, ?, ?)')
+        $pdo->prepare('INSERT INTO ' . tbl('zones') . ' (zone_key, label, short_label, sort_order, is_active, created_at) VALUES (?, ?, ?, ?, ?, ?)')
             ->execute(array_values($row));
         topologyAudit($pdo, 'create', 'zone', $key, null, $row, $ip);
         return topologyResult(true, 201, topologyMessage('zone_created', ['label' => $label, 'key' => $key]));
@@ -451,7 +487,7 @@ function updateZone(PDO $pdo, array $in, string $ip): array
 
         $disabling = (int)$before['is_active'] === 1 && (int)$after['is_active'] === 0;
         if ($disabling) {
-            $st = $pdo->prepare('SELECT sheet_key FROM sheets WHERE zone_key = ? AND is_active = 1 ORDER BY sort_order, sheet_key' . topologyLock($pdo));
+            $st = $pdo->prepare('SELECT sheet_key FROM ' . tbl('sheets') . ' WHERE zone_key = ? AND is_active = 1 ORDER BY sort_order, sheet_key' . topologyLock($pdo));
             $st->execute([$key]);
             $guard = zoneGuards($key, $st->fetchAll(PDO::FETCH_COLUMN), 0, 0)['deactivate'];
             if ($guard !== null) {
@@ -463,7 +499,7 @@ function updateZone(PDO $pdo, array $in, string $ip): array
         if (!$changed) {
             return topologyResult(true, 200, topologyMessage('nothing_changed'));
         }
-        $pdo->prepare('UPDATE zones SET label = ?, short_label = ?, sort_order = ?, is_active = ? WHERE zone_key = ?')
+        $pdo->prepare('UPDATE ' . tbl('zones') . ' SET label = ?, short_label = ?, sort_order = ?, is_active = ? WHERE zone_key = ?')
             ->execute([$after['label'], $after['short_label'], $after['sort_order'], $after['is_active'], $key]);
 
         $enabling = (int)$before['is_active'] === 0 && (int)$after['is_active'] === 1;
@@ -483,13 +519,13 @@ function deleteZone(PDO $pdo, array $in, string $ip): array
             return topologyFail(404, [], [topologyMessage('zone_not_found', ['key' => $key])]);
         }
         $key = (string)$before['zone_key'];   // canonical case: lookups ignore case, the guards must not
-        $sheets  = topologyCount($pdo, 'SELECT COUNT(*) FROM sheets WHERE zone_key = ?', [$key]);
-        $records = topologyCount($pdo, 'SELECT COUNT(*) FROM boards WHERE LOWER(zone) = LOWER(?)', [$key]);
+        $sheets  = topologyCount($pdo, 'SELECT COUNT(*) FROM ' . tbl('sheets') . ' WHERE zone_key = ?', [$key]);
+        $records = topologyCount($pdo, 'SELECT COUNT(*) FROM ' . tbl('boards') . ' WHERE LOWER(zone) = LOWER(?)', [$key]);
         $guard   = zoneGuards($key, [], $sheets, $records)['delete'];
         if ($guard !== null) {
             return topologyFail(409, [], [$guard]);
         }
-        $pdo->prepare('DELETE FROM zones WHERE zone_key = ?')->execute([$key]);
+        $pdo->prepare('DELETE FROM ' . tbl('zones') . ' WHERE zone_key = ?')->execute([$key]);
         topologyAudit($pdo, 'delete', 'zone', $key, $before, null, $ip);
         return topologyResult(true, 200, topologyMessage('zone_deleted', ['label' => $before['label'], 'key' => $key]));
     });
@@ -537,12 +573,7 @@ function createSheet(PDO $pdo, array $in, string $ip): array
 
     // Auto-generate shelf_prefix from label if omitted
     if ($prefix === '' && $label !== null && $label !== '') {
-        if (preg_match('/^[A-Za-z]{1,3}/', $label, $m)) {
-            $prefix = strtoupper($m[0]);
-        } else {
-            $clean = preg_replace('/[^A-Za-z]/', '', $label);
-            $prefix = strtoupper(substr($clean, 0, 2)) ?: 'A';
-        }
+        $prefix = topologySuggestPrefix($label);
     }
 
     if ($dot === '') {
@@ -581,14 +612,14 @@ function createSheet(PDO $pdo, array $in, string $ip): array
             'dot_color' => $dot, 'sort_order' => $order ?? topologyNextOrder($pdo, 'sheets', $zoneRow['zone_key']),
             'is_active' => 1, 'created_at' => date('Y-m-d H:i:s'),
         ];
-        $pdo->prepare('INSERT INTO sheets (sheet_key, zone_key, label, shelf_prefix, dot_color, sort_order, is_active, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+        $pdo->prepare('INSERT INTO ' . tbl('sheets') . ' (sheet_key, zone_key, label, shelf_prefix, dot_color, sort_order, is_active, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
             ->execute(array_values($row));
         // A new sheet starts with 1 Magazine (no sheet_magazines row): drop a row left behind under the same key
-        $pdo->prepare('DELETE FROM sheet_magazines WHERE LOWER(sheet) = LOWER(?)')->execute([$key]);
+        $pdo->prepare('DELETE FROM ' . tbl('sheet_magazines') . ' WHERE LOWER(sheet) = LOWER(?)')->execute([$key]);
         topologyAudit($pdo, 'create', 'sheet', $key, null, $row, $ip);
 
         $message = topologyMessage('sheet_created', ['label' => $label, 'key' => $key, 'zone' => $zoneRow['zone_key'], 'prefix' => $prefix, 'size' => MAGAZINE_SIZE]);
-        $adopted = topologyCount($pdo, 'SELECT COUNT(*) FROM boards WHERE LOWER(sheet) = LOWER(?)', [$key]);
+        $adopted = topologyCount($pdo, 'SELECT COUNT(*) FROM ' . tbl('boards') . ' WHERE LOWER(sheet) = LOWER(?)', [$key]);
         if ($adopted > 0) {
             $message .= topologyMessage('sheet_adopted', ['count' => $adopted]);
         }
@@ -632,7 +663,7 @@ function updateSheet(PDO $pdo, array $in, string $ip): array
         // Move to another zone: only without records (every record stores its zone), into an enabled zone
         $moving = $zone !== null && $zone !== '' && strcasecmp($zone, (string)$before['zone_key']) !== 0;
         if ($moving) {
-            $records = topologyCount($pdo, 'SELECT COUNT(*) FROM boards WHERE LOWER(sheet) = LOWER(?)', [$key]);
+            $records = topologyCount($pdo, 'SELECT COUNT(*) FROM ' . tbl('boards') . ' WHERE LOWER(sheet) = LOWER(?)', [$key]);
             if ($records > 0) {
                 return topologyFail(409, [], [topologyMessage('sheet_move_records', ['count' => $records])]);
             }
@@ -658,13 +689,13 @@ function updateSheet(PDO $pdo, array $in, string $ip): array
         if (!$changed) {
             return topologyResult(true, 200, topologyMessage('nothing_changed'));
         }
-        $pdo->prepare('UPDATE sheets SET zone_key = ?, label = ?, shelf_prefix = ?, dot_color = ?, sort_order = ?, is_active = ? WHERE sheet_key = ?')
+        $pdo->prepare('UPDATE ' . tbl('sheets') . ' SET zone_key = ?, label = ?, shelf_prefix = ?, dot_color = ?, sort_order = ?, is_active = ? WHERE sheet_key = ?')
             ->execute([$after['zone_key'], $after['label'], $after['shelf_prefix'], $after['dot_color'], $after['sort_order'], $after['is_active'], $key]);
 
         // New prefix: every record of this sheet stores its shelf as prefix + shelf_no (e.g. AXB12 -> AX12)
         if ((string)$after['shelf_prefix'] !== (string)$before['shelf_prefix']) {
             $concat = $pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql' ? 'CONCAT(?, shelf_no)' : '(? || shelf_no)';
-            $pdo->prepare("UPDATE boards SET shelf = $concat WHERE LOWER(sheet) = LOWER(?)")
+            $pdo->prepare('UPDATE ' . tbl('boards') . " SET shelf = $concat WHERE LOWER(sheet) = LOWER(?)")
                 ->execute([$after['shelf_prefix'], $key]);
         }
 
@@ -685,12 +716,12 @@ function deleteSheet(PDO $pdo, array $in, string $ip): array
             return topologyFail(404, [], [topologyMessage('sheet_not_found', ['key' => $key])]);
         }
         $key = (string)$before['sheet_key'];   // canonical case: lookups ignore case
-        $records = topologyCount($pdo, 'SELECT COUNT(*) FROM boards WHERE LOWER(sheet) = LOWER(?)', [$key]);
+        $records = topologyCount($pdo, 'SELECT COUNT(*) FROM ' . tbl('boards') . ' WHERE LOWER(sheet) = LOWER(?)', [$key]);
         if ($records > 0) {
             return topologyFail(409, [], [topologyMessage('sheet_has_records', ['count' => $records])]);
         }
-        $pdo->prepare('DELETE FROM sheets WHERE sheet_key = ?')->execute([$key]);
-        $pdo->prepare('DELETE FROM sheet_magazines WHERE LOWER(sheet) = LOWER(?)')->execute([$key]);
+        $pdo->prepare('DELETE FROM ' . tbl('sheets') . ' WHERE sheet_key = ?')->execute([$key]);
+        $pdo->prepare('DELETE FROM ' . tbl('sheet_magazines') . ' WHERE LOWER(sheet) = LOWER(?)')->execute([$key]);
         topologyAudit($pdo, 'delete', 'sheet', $key, $before, null, $ip);
         return topologyResult(true, 200, topologyMessage('sheet_deleted', ['label' => $before['label'], 'key' => $key]));
     });
@@ -711,7 +742,7 @@ function reorderSheets(PDO $pdo, array $in, string $ip): array
         }
         $zoneKey = (string)$zoneRow['zone_key'];
 
-        $stmt = $pdo->prepare('SELECT sheet_key, sort_order FROM sheets WHERE LOWER(zone_key) = LOWER(?) ORDER BY sort_order ASC, sheet_key ASC' . topologyLock($pdo));
+        $stmt = $pdo->prepare('SELECT sheet_key, sort_order FROM ' . tbl('sheets') . ' WHERE LOWER(zone_key) = LOWER(?) ORDER BY sort_order ASC, sheet_key ASC' . topologyLock($pdo));
         $stmt->execute([$zoneKey]);
         $existing = $stmt->fetchAll(PDO::FETCH_ASSOC);
         if (empty($existing)) {
@@ -743,7 +774,7 @@ function reorderSheets(PDO $pdo, array $in, string $ip): array
             }
         }
 
-        $updateStmt = $pdo->prepare('UPDATE sheets SET sort_order = ? WHERE sheet_key = ?');
+        $updateStmt = $pdo->prepare('UPDATE ' . tbl('sheets') . ' SET sort_order = ? WHERE sheet_key = ?');
         $step = 10;
         foreach ($sortedKeys as $sKey) {
             $updateStmt->execute([$step, $sKey]);
@@ -759,14 +790,14 @@ function reorderSheets(PDO $pdo, array $in, string $ip): array
 function topologyApply(PDO $pdo, string $action, array $in, string $ip): array
 {
     topology($pdo);
-    return match ($action) {
-        'zone_create'   => createZone($pdo, $in, $ip),
-        'zone_update'   => updateZone($pdo, $in, $ip),
-        'zone_delete'   => deleteZone($pdo, $in, $ip),
-        'sheet_create'  => createSheet($pdo, $in, $ip),
-        'sheet_update'  => updateSheet($pdo, $in, $ip),
-        'sheet_delete'  => deleteSheet($pdo, $in, $ip),
-        'sheet_reorder' => reorderSheets($pdo, $in, $ip),
-        default         => topologyFail(400, [], [topologyMessage('unknown_action')]),
-    };
+    switch ($action) {
+        case 'zone_create':   return createZone($pdo, $in, $ip);
+        case 'zone_update':   return updateZone($pdo, $in, $ip);
+        case 'zone_delete':   return deleteZone($pdo, $in, $ip);
+        case 'sheet_create':  return createSheet($pdo, $in, $ip);
+        case 'sheet_update':  return updateSheet($pdo, $in, $ip);
+        case 'sheet_delete':  return deleteSheet($pdo, $in, $ip);
+        case 'sheet_reorder': return reorderSheets($pdo, $in, $ip);
+        default:              return topologyFail(400, [], [topologyMessage('unknown_action')]);
+    }
 }
