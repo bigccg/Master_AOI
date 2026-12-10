@@ -3,12 +3,14 @@
 // useBoardState) + search-fx.js (clear button, Esc, "/" or Ctrl/⌘+K to focus,
 // result count). MUI TextFields (native selects: keyboard + mobile pickers) in
 // a daisyUI card.
-import { useEffect, useRef, type ReactNode } from 'react';
+import { useEffect, useRef } from 'react';
 import Chip from '@mui/material/Chip';
 import IconButton from '@mui/material/IconButton';
 import InputAdornment from '@mui/material/InputAdornment';
 import TextField from '@mui/material/TextField';
 import { FilterX, RotateCw, Search, X } from 'lucide-react';
+import AppSelect, { type SelectOption } from '@/components/AppSelect';
+import { DatePickerM, isIsoMonth, toIsoMonth } from '@/components/date-picker-v2';
 import type { PeriodOption } from '@/aoi/types';
 import type { FilterKey, Filters as FilterValues, PageSize } from '../hooks/useBoardState';
 import { BOARD_TYPES, OTHER_OPTIONS, PAGE_SIZES } from '../constants';
@@ -27,8 +29,6 @@ type Props = {
   onRefresh: () => void;
   onClear: () => void;
 };
-
-const SELECT_SLOTS = { select: { native: true } } as const;
 
 export default function Filters(p: Props) {
   const inputRef = useRef<HTMLInputElement>(null);
@@ -62,24 +62,30 @@ export default function Filters(p: Props) {
       ? [...PAGE_SIZES]
       : [...PAGE_SIZES, sizeValue].sort((a, b) => Number(a) - Number(b));
 
-  const filterSelect = (key: FilterKey, label: string, id: string, children: ReactNode) => (
-    <TextField
-      select
-      size="small"
+  const filterSelect = (key: FilterKey, label: string, id: string, options: SelectOption[]) => (
+    <AppSelect
       id={id}
+      name={key}
+      ariaLabel={label}
       value={p.filters[key]}
-      onChange={(e) => p.onFilter(key, e.target.value)}
-      sx={{ minWidth: 150, flex: '1 1 150px' }}
-      slotProps={{ ...SELECT_SLOTS, htmlInput: { name: key, 'aria-label': label } }}
-    >
-      {children}
-    </TextField>
+      active={p.filters[key] !== 'ALL'}
+      onChange={(v) => p.onFilter(key, v)}
+      className="min-w-[155px] flex-1 basis-[155px]"
+      options={options}
+    />
   );
 
   const showCount = hasValue && p.searchCount !== null;
+  const now = new Date();
+  const periodMonth =
+    p.filters.period === 'THIS'
+      ? toIsoMonth(now.getFullYear(), now.getMonth())
+      : isIsoMonth(p.filters.period)
+        ? p.filters.period
+        : '';
 
   return (
-    <section id="filters" className="card card-border border-base-300 bg-base-100 shadow-sm">
+    <section id="filters" className="card card-border relative z-20 border-base-300 bg-base-100 shadow-sm">
       <form
         id="filter-form"
         onSubmit={(e) => e.preventDefault()}
@@ -151,90 +157,50 @@ export default function Filters(p: Props) {
               },
             }}
           />
-          {filterSelect(
-            'shelf',
-            'กรองตามชั้นวาง / Filter by Shelf',
-            'filter-shelf',
-            <>
-              <option value="ALL">ทุกชั้นวาง</option>
-              {p.magOptions.map((o) => (
-                <option key={o.value} value={o.value}>
-                  {o.label}
-                </option>
-              ))}
-            </>,
-          )}
-          {filterSelect(
-            'period',
-            'กรองตามช่วงเวลา / Filter by Period',
-            'filter-period',
-            <>
-              <option value="ALL">ทุกช่วงเวลา</option>
-              <option value="THIS">เดือนนี้ / This month</option>
-              {p.periodOptions.map((o) => (
-                <option key={o.value} value={o.value}>
-                  {`${o.label} (${o.count})`}
-                </option>
-              ))}
-            </>,
-          )}
-          {filterSelect(
-            'board_type',
-            'กรองตามประเภทบอร์ด / Filter by Board Type',
-            'filter-board-type',
-            <>
-              <option value="ALL">ทุกประเภทบอร์ด</option>
-              {BOARD_TYPES.map((bt) => (
-                <option key={bt} value={bt}>
-                  {bt}
-                </option>
-              ))}
-            </>,
-          )}
-          {filterSelect(
-            'status',
-            'กรองตามสถานะบอร์ด / Filter by Board Status',
-            'filter-status',
-            <>
-              <option value="ALL">ทุกสถานะ</option>
-              <option value="G">Master GOOD (G)</option>
-              <option value="D">Master Defect (D)</option>
-              <option value="GD">GOOD + DEFECT (G+D)</option>
-            </>,
-          )}
-          {filterSelect(
-            'other',
-            'ตัวกรองอื่นๆ / Filter by Other',
-            'filter-other',
-            <>
-              <option value="ALL">Other: ทั้งหมด</option>
-              {OTHER_OPTIONS.map((o) => (
-                <option key={o} value={o}>
-                  {o}
-                </option>
-              ))}
-            </>,
-          )}
+          {filterSelect('shelf', 'กรองตามชั้นวาง / Filter by Shelf', 'filter-shelf', [
+            { value: 'ALL', label: 'ทุกชั้นวาง' },
+            ...p.magOptions.map((o) => ({ value: o.value, label: o.label })),
+          ])}
+          <div id="filter-period" className="min-w-[190px] flex-1 basis-[190px]" title="กรองตามช่วงเวลา / Filter by Period">
+            <DatePickerM
+              value={periodMonth}
+              onChange={(v) => p.onFilter('period', v || 'ALL')}
+              placeholder="ทุกช่วงเวลา / เลือกเดือน"
+              ariaLabel="กรองตามช่วงเวลา / Filter by Period"
+              portal
+              className={`dpv2-filter-field${periodMonth ? ' is-active' : ''}`}
+            />
+          </div>
+          {filterSelect('board_type', 'กรองตามประเภทบอร์ด / Filter by Board Type', 'filter-board-type', [
+            { value: 'ALL', label: 'ทุกประเภทบอร์ด' },
+            ...BOARD_TYPES.map((bt) => ({ value: bt, label: bt })),
+          ])}
+          {filterSelect('status', 'กรองตามสถานะบอร์ด / Filter by Board Status', 'filter-status', [
+            { value: 'ALL', label: 'ทุกสถานะ' },
+            { value: 'G', label: 'Master GOOD (G)' },
+            { value: 'D', label: 'Master Defect (D)' },
+            { value: 'GD', label: 'GOOD + DEFECT (G+D)' },
+          ])}
+          {filterSelect('other', 'ตัวกรองอื่นๆ / Filter by Other', 'filter-other', [
+            { value: 'ALL', label: 'Other: ทั้งหมด' },
+            ...OTHER_OPTIONS.map((o) => ({ value: o, label: o })),
+          ])}
         </div>
 
         <div className="flex items-center justify-end gap-1.5">
-          <TextField
-            select
-            size="small"
+          <AppSelect
             id="page-size-select"
-            label="Rows per page"
+            ariaLabel="Rows per page"
+            title="Rows per page"
             value={sizeValue}
-            onChange={(e) => p.onPageSize(e.target.value === 'all' ? 'all' : parseInt(e.target.value, 10) || 10)}
-            sx={{ width: 120 }}
-            slotProps={{ ...SELECT_SLOTS, inputLabel: { shrink: true } }}
-          >
-            {sizes.map((s) => (
-              <option key={s} value={s}>
-                {s}
-              </option>
-            ))}
-            <option value="all">ALL</option>
-          </TextField>
+            mono
+            onChange={(v) => p.onPageSize(v === 'all' ? 'all' : parseInt(v, 10) || 10)}
+            className="w-[125px]"
+            options={[
+              ...sizes.map((s) => ({ value: s, label: `${s} / page` })),
+              { value: 'all', label: 'ALL' },
+            ]}
+          />
           <IconButton
             id="refresh-table-btn"
             title="รีเฟรชข้อมูลตาราง / Refresh Table"

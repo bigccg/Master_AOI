@@ -153,9 +153,10 @@ describe('Master Board (read)', () => {
     fireEvent.change(screen.getByRole('combobox', { name: 'กรองตามประเภทบอร์ด / Filter by Board Type' }), {
       target: { value: 'Aluminum' },
     });
-    fireEvent.change(screen.getByRole('combobox', { name: 'กรองตามช่วงเวลา / Filter by Period' }), {
-      target: { value: '2025-10' },
-    });
+    const now = new Date();
+    const expectedMonth = `${now.getFullYear()}-10`;
+    fireEvent.click(screen.getByRole('button', { name: 'กรองตามช่วงเวลา / Filter by Period' }));
+    fireEvent.click(screen.getByRole('button', { name: /ตุลาคม/ }));
     fireEvent.change(screen.getByRole('combobox', { name: 'ตัวกรองอื่นๆ / Filter by Other' }), {
       target: { value: 'Bare' },
     });
@@ -165,7 +166,7 @@ describe('Master Board (read)', () => {
         sheet: 'A150_Gen',
         search: 'CACZ',
         shelf: 'M2',
-        period: '2025-10',
+        period: expectedMonth,
         board_type: 'Aluminum',
         status: 'D',
         other: 'Bare',

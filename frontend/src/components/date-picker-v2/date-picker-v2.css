@@ -1,0 +1,473 @@
+/* date-picker-v2.css — styles for DatePickerV2 and DatePickerM.
+ *
+ * Self-contained: every colour comes from the --dpv2-* variables below, each
+ * with a light default, so the pickers look right in a project that defines
+ * none of them. To match a theme, set any of them on :root (or any ancestor):
+ *
+ *   --dpv2-accent       selected day / month, focus ring        (#2563eb)
+ *   --dpv2-on-accent    text on the accent                       (#fff)
+ *   --dpv2-surface      trigger and panel background             (#fff)
+ *   --dpv2-ink          main text                                (#1f2937)
+ *   --dpv2-today        "today" outline                          (#16a34a)
+ *   --dpv2-on-today     text on the today colour                 (#fff)
+ *   --dpv2-danger       Clear button                             (#dc2626)
+ *   --dpv2-font         font family                              (the page's)
+ *   --dpv2-z            panel z-index when not in a portal       (100)
+ *   --dpv2-z-portal     panel z-index in portal mode             (10001)
+ *
+ * Softer shades (lines, muted text, hover tints) are mixed from these.
+ */
+
+.dpv2-wrap,
+.dpv2-panel {
+  --_accent: var(--dpv2-accent, #2563eb);
+  --_accent-hover: color-mix(in oklab, var(--_accent) 82%, black);
+  --_on-accent: var(--dpv2-on-accent, #fff);
+  --_surface: var(--dpv2-surface, #fff);
+  --_ink: var(--dpv2-ink, #1f2937);
+  --_ink-soft: color-mix(in oklab, var(--_ink) 65%, var(--_surface));
+  --_ink-faint: color-mix(in oklab, var(--_ink) 45%, var(--_surface));
+  --_line: color-mix(in oklab, var(--_ink) 18%, var(--_surface));
+  --_line-soft: color-mix(in oklab, var(--_ink) 9%, var(--_surface));
+  --_surface-tint: color-mix(in oklab, var(--_ink) 4%, var(--_surface));
+  --_today: var(--dpv2-today, #16a34a);
+  --_on-today: var(--dpv2-on-today, #fff);
+  --_danger: var(--dpv2-danger, #dc2626);
+  /* No fallback on purpose: when unset, the declaration is dropped and the
+     font is inherited from the page ("inherit" doesn't work as a var() fallback). */
+  font-family: var(--dpv2-font);
+}
+
+/* Buttons don't inherit the font by default. */
+.dpv2-wrap button,
+.dpv2-panel button {
+  font-family: inherit;
+}
+
+.dpv2-wrap {
+  position: relative;
+  width: 100%;
+}
+
+.dpv2-trigger {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  height: 32px;
+  padding: 0 10px;
+  background: var(--_surface);
+  border: 1.5px solid var(--_line);
+  border-radius: 8px;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
+  cursor: pointer;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+  outline: none;
+  user-select: none;
+}
+
+.dpv2-trigger:hover {
+  border-color: var(--_ink-soft);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
+}
+
+.dpv2-trigger:focus,
+.dpv2-trigger.open {
+  border-color: var(--_accent);
+  box-shadow: 0 0 0 3px color-mix(in oklab, var(--_accent) 15%, transparent);
+}
+
+.dpv2-wrap.dpv2-disabled .dpv2-trigger {
+  cursor: not-allowed !important;
+  pointer-events: none;
+  background: var(--_line-soft) !important;
+  border-color: var(--_line) !important;
+}
+
+.dpv2-wrap.dpv2-disabled .dpv2-trigger .dpv2-text,
+.dpv2-wrap.dpv2-disabled .dpv2-trigger .dpv2-icon,
+.dpv2-wrap.dpv2-disabled .dpv2-trigger .dpv2-chevron {
+  color: var(--_ink-faint) !important;
+}
+
+.dpv2-trigger .dpv2-icon {
+  flex-shrink: 0;
+  color: var(--_ink-soft);
+  width: 14px;
+  height: 14px;
+}
+
+.dpv2-trigger .dpv2-text {
+  flex: 1;
+  font-family: inherit;
+  font-size: 12px;
+  color: var(--_ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: left;
+}
+
+.dpv2-trigger .dpv2-text.is-placeholder {
+  color: var(--_ink-faint);
+  font-weight: 300;
+}
+
+.dpv2-trigger .dpv2-chevron {
+  flex-shrink: 0;
+  color: var(--_ink-soft);
+  width: 13px;
+  height: 13px;
+  transition: transform 0.2s ease;
+}
+
+.dpv2-trigger.open .dpv2-chevron {
+  transform: rotate(180deg);
+}
+
+.dpv2-panel {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 0;
+  width: 320px;
+  background: var(--_surface);
+  border: 1px solid var(--_line);
+  border-radius: 16px;
+  box-shadow: 0 20px 60px rgba(35, 40, 43, 0.16), 0 4px 12px rgba(35, 40, 43, 0.05);
+  opacity: 0;
+  transform: translateY(-10px) scale(0.97);
+  pointer-events: none;
+  /* display: none while closed, so the 320px panel is not scrollable overflow
+     of a narrow page; allow-discrete lets it still fade out before it goes. */
+  display: none;
+  transition: opacity 0.22s ease, transform 0.22s cubic-bezier(0.4, 0, 0.2, 1), display 0.22s allow-discrete;
+}
+
+.dpv2-panel.open {
+  display: block;
+  opacity: 1;
+  transform: translateY(0) scale(1);
+  pointer-events: auto;
+}
+
+@starting-style {
+  .dpv2-panel.open {
+    opacity: 0;
+    transform: translateY(-10px) scale(0.97);
+  }
+}
+
+.dpv2-panel.align-right {
+  left: auto;
+  right: 0;
+}
+
+.dpv2-body-cal {
+  padding: 10px 14px 14px;
+}
+
+.dpv2-cal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 4px;
+}
+
+.dpv2-cal-title {
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--_accent);
+}
+
+.dpv2-cal-btn {
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  border: none;
+  background: transparent;
+  color: var(--_ink);
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: all 0.15s ease;
+}
+
+.dpv2-cal-btn:hover {
+  background: color-mix(in oklab, var(--_accent) 8%, transparent);
+  color: var(--_accent);
+  transform: scale(1.05);
+}
+
+.dpv2-cal-btn:active {
+  transform: scale(0.95);
+}
+
+.dpv2-cal-btn svg {
+  width: 15px;
+  height: 15px;
+}
+
+.dpv2-cal-days {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 2px;
+  margin-bottom: 6px;
+}
+
+.dpv2-cal-days span {
+  text-align: center;
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--_ink-faint);
+  padding: 4px 0;
+}
+
+.dpv2-cal-grid {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 3px;
+}
+
+/* Title as a button: tap to pick the year / month. */
+.dpv2-cal-title-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  cursor: pointer;
+  transition: background 0.12s ease;
+}
+
+.dpv2-cal-title-btn:hover {
+  background: color-mix(in oklab, var(--_accent) 10%, transparent);
+}
+
+.dpv2-cal-title-arrow {
+  transition: transform 0.18s ease;
+}
+
+.dpv2-cal-title-arrow.up {
+  transform: rotate(180deg);
+}
+
+/* Year / month grid: replaces the day grid; same height so the panel doesn't jump. */
+.dpv2-pick-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  grid-auto-rows: 1fr;
+  gap: 6px;
+  min-height: 262px;
+  padding-top: 8px;
+}
+
+.dpv2-pick-item {
+  border-radius: 10px;
+  border: 1.5px solid transparent;
+  background: transparent;
+  font-family: inherit;
+  font-size: 13px;
+  color: var(--_ink);
+  cursor: pointer;
+  transition: all 0.12s ease;
+}
+
+.dpv2-pick-item:hover {
+  background: color-mix(in oklab, var(--_accent) 10%, transparent);
+}
+
+.dpv2-pick-item.sel {
+  background: linear-gradient(135deg, var(--_accent), var(--_accent-hover));
+  color: var(--_on-accent);
+  font-weight: 600;
+  box-shadow: 0 3px 10px color-mix(in oklab, var(--_accent) 35%, transparent);
+}
+
+.dpv2-pick-item.today:not(.sel) {
+  border-color: var(--_today);
+  color: var(--_today);
+  font-weight: 700;
+}
+
+.dpv2-cal-day {
+  width: 100%;
+  aspect-ratio: 1;
+  max-width: 36px;
+  margin: 0 auto;
+  border-radius: 8px;
+  border: 1.5px solid transparent;
+  background: transparent;
+  font-family: inherit;
+  font-size: 12px;
+  color: var(--_ink);
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: all 0.12s ease;
+}
+
+.dpv2-cal-day:hover:not(.off):not(.sel) {
+  background: color-mix(in oklab, var(--_accent) 8%, transparent);
+  transform: scale(1.05);
+}
+
+.dpv2-cal-day.today:not(.sel) {
+  border-color: var(--_today);
+  color: var(--_today);
+  font-weight: 700;
+  background: color-mix(in oklab, var(--_today) 8%, transparent);
+}
+
+.dpv2-cal-day.sel {
+  background: linear-gradient(135deg, var(--_accent), var(--_accent-hover));
+  color: var(--_on-accent);
+  font-weight: 600;
+  border-color: transparent;
+  box-shadow: 0 3px 10px color-mix(in oklab, var(--_accent) 35%, transparent);
+}
+
+.dpv2-cal-day.off {
+  color: var(--_line);
+  cursor: default;
+}
+
+.dpv2-cal-day.other-month {
+  color: var(--_ink-faint);
+  opacity: 0.3;
+  pointer-events: none;
+}
+
+/* MonthPicker grid */
+.dpv2-month-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  padding: 8px 4px;
+}
+
+.dpv2-month-cell {
+  padding: 10px 6px;
+  border-radius: 10px;
+  border: 1.5px solid transparent;
+  background: transparent;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--_ink);
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  transition: all 0.14s ease;
+  user-select: none;
+}
+
+.dpv2-month-cell:hover:not(.sel) {
+  background: color-mix(in oklab, var(--_accent) 8%, transparent);
+  color: var(--_accent);
+  transform: translateY(-1px);
+}
+
+.dpv2-month-cell.today:not(.sel) {
+  border-color: var(--_today);
+  color: var(--_today);
+  font-weight: 700;
+  background: color-mix(in oklab, var(--_today) 8%, transparent);
+}
+
+.dpv2-month-cell.sel {
+  background: linear-gradient(135deg, var(--_accent), var(--_accent-hover));
+  color: var(--_on-accent);
+  font-weight: 600;
+  border-color: transparent;
+  box-shadow: 0 3px 10px color-mix(in oklab, var(--_accent) 35%, transparent);
+}
+
+.dpv2-month-cell-sub {
+  font-size: 10px;
+  opacity: 0.65;
+  font-weight: 400;
+}
+
+.dpv2-month-cell.sel .dpv2-month-cell-sub {
+  opacity: 0.85;
+}
+
+.dpv2-foot {
+  display: flex;
+  justify-content: flex-end;
+  padding: 4px 14px 12px;
+}
+
+.dpv2-clear {
+  border: none;
+  background: transparent;
+  font-family: inherit;
+  font-size: 11.5px;
+  color: var(--_danger);
+  cursor: pointer;
+  padding: 4px 8px;
+  border-radius: 6px;
+  transition: all 0.12s ease;
+  font-weight: 500;
+}
+
+.dpv2-clear:hover {
+  background: color-mix(in oklab, var(--_danger) 10%, transparent);
+}
+
+/* ---- Added in V2 ------------------------------------------------------------ */
+
+/* variant="bare": the trigger is just its text, sized and coloured by the
+   surrounding element (e.g. a table cell). */
+.dpv2-trigger.is-bare {
+  height: auto;
+  min-height: 1em;
+  padding: 0 2px;
+  gap: 0;
+  background: transparent;
+  border: 0;
+  border-radius: 3px;
+  box-shadow: none;
+  font: inherit;
+  color: inherit;
+}
+.dpv2-trigger.is-bare:hover { background: color-mix(in oklab, var(--_accent) 8%, transparent); box-shadow: none; }
+.dpv2-trigger.is-bare:focus,
+.dpv2-trigger.is-bare.open { box-shadow: none; background: color-mix(in oklab, var(--_accent) 12%, transparent); }
+.dpv2-trigger.is-bare .dpv2-text { font-size: inherit; color: inherit; overflow: visible; }
+.dpv2-trigger.is-bare .dpv2-text.is-placeholder { color: inherit; font-weight: inherit; }
+
+.dpv2-panel { z-index: var(--dpv2-z, 100); }
+.dpv2-panel.is-portal { z-index: var(--dpv2-z-portal, 10001); }
+
+.dpv2-trigger:disabled { cursor: not-allowed; }
+
+.dpv2-foot.is-split { justify-content: space-between; }
+.dpv2-now {
+  border: none;
+  background: transparent;
+  font-family: inherit;
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--_accent);
+  cursor: pointer;
+  padding: 4px 8px;
+  border-radius: 6px;
+  transition: background 0.12s ease;
+}
+.dpv2-now:hover { background: color-mix(in oklab, var(--_accent) 10%, transparent); }
+
+.dpv2-trigger:focus-visible,
+.dpv2-panel button:focus-visible {
+  outline: 2px solid var(--_accent);
+  outline-offset: 1px;
+}

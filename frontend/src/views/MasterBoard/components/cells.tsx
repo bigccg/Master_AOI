@@ -10,12 +10,11 @@ export const CellText = ({ v }: { v: unknown }) => (
   </span>
 );
 
-const chipSx = { fontWeight: 600, height: 22, '& .MuiChip-label': { px: 1 } } as const;
+const chipSx = { fontWeight: 700, fontSize: '0.8125rem', height: 26, '& .MuiChip-label': { px: 1.25 } } as const;
 
 export const CellShelf = ({ v }: { v: unknown }) => (
   <Chip
     size="small"
-    variant="outlined"
     color="info"
     label={String(v ?? '')}
     sx={{ ...chipSx, fontFamily: '"JetBrains Mono", ui-monospace, monospace' }}
@@ -33,7 +32,7 @@ export function CellStatus({ v }: { v: string }) {
 export function CellPcs({ v }: { v: string | null | undefined }) {
   if (v === null || v === undefined || v === '') return <span>-</span>;
   if (String(v).toUpperCase() === 'OK') {
-    return <Chip size="small" variant="outlined" color="success" label="OK" sx={chipSx} />;
+    return <Chip size="small" color="success" label="OK" sx={chipSx} />;
   }
   return <CellText v={v} />;
 }

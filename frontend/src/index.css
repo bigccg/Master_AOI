@@ -203,3 +203,53 @@
     from { clip-path: inset(50% 0); }
     to { clip-path: inset(-60px 0); }
 }
+
+/* Custom dropdown menu pop-in (components/AppSelect.tsx) */
+@keyframes app-select-pop {
+    from { opacity: 0; transform: translateY(-4px) scale(0.98); }
+    to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+/* DatePickerV2 / DatePickerM theme tokens (components/date-picker-v2) */
+:root, [data-theme] {
+    --dpv2-accent: var(--color-primary);
+    --dpv2-on-accent: var(--color-primary-content);
+    --dpv2-surface: var(--color-base-100);
+    --dpv2-ink: var(--color-base-content);
+    --dpv2-today: var(--color-success);
+    --dpv2-on-today: var(--color-success-content);
+    --dpv2-danger: var(--color-error);
+}
+
+/* Align DatePickerV2 trigger in filter bars with AppSelect (40px height, rounded-xl, crisp 14px text) */
+.dpv2-wrap.dpv2-filter-field .dpv2-trigger {
+    height: 2.5rem;
+    padding: 0 0.75rem;
+    border-width: 1px;
+    border-color: var(--color-base-300);
+    border-radius: 0.75rem;
+}
+.dpv2-wrap.dpv2-filter-field .dpv2-trigger:hover {
+    border-color: color-mix(in oklab, var(--color-primary) 50%, transparent);
+    background: color-mix(in oklab, var(--color-base-200) 40%, var(--color-base-100));
+}
+.dpv2-wrap.dpv2-filter-field.is-active .dpv2-trigger {
+    border-color: color-mix(in oklab, var(--color-primary) 55%, transparent);
+    background: color-mix(in oklab, var(--color-primary) 6%, var(--color-base-100));
+}
+.dpv2-wrap.dpv2-filter-field.is-active .dpv2-trigger .dpv2-text,
+.dpv2-wrap.dpv2-filter-field.is-active .dpv2-trigger .dpv2-icon {
+    color: var(--color-primary);
+}
+.dpv2-wrap.dpv2-filter-field .dpv2-trigger .dpv2-text {
+    font-size: 0.875rem;
+    font-weight: 500;
+}
+.dpv2-wrap.dpv2-filter-field .dpv2-trigger .dpv2-icon {
+    width: 15px;
+    height: 15px;
+}
+.dpv2-wrap.dpv2-filter-field .dpv2-trigger .dpv2-chevron {
+    width: 16px;
+    height: 16px;
+}

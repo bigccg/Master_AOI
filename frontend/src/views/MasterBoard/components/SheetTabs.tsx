@@ -8,8 +8,8 @@ import type { ReactNode } from 'react';
 import Chip from '@mui/material/Chip';
 import Tab from '@mui/material/Tab';
 import Tabs from '@mui/material/Tabs';
-import TextField from '@mui/material/TextField';
-import { Eye, Info } from 'lucide-react';
+import { Eye, Info, Layers } from 'lucide-react';
+import AppSelect from '@/components/AppSelect';
 import { NO_ACTIVE_SHEET_INSERT_MSG } from '@/aoi/messages';
 import type { Topology } from '@/aoi/types';
 import {
@@ -143,26 +143,20 @@ export default function SheetTabs(props: Props) {
           <label htmlFor="zone-select" className={CAPTION} title={ZONE_TITLE}>
             โซน / Zone:
           </label>
-          <TextField
+          <AppSelect
             id="zone-select"
-            select
-            size="small"
-            value={zone}
-            onChange={(e) => onZone(e.target.value)}
+            name="zone"
+            ariaControls={CONTROLS}
             title={ZONE_TITLE}
-            sx={{ minWidth: 200 }}
-            slotProps={{
-              select: { native: true },
-              htmlInput: { name: 'zone', 'aria-controls': CONTROLS },
-            }}
-          >
-            <option value={ALL_ZONES_KEY}>{zoneOptionLabel(t, ALL_ZONES_KEY)}</option>
-            {zones.map((k) => (
-              <option key={k} value={k}>
-                {zoneOptionLabel(t, k)}
-              </option>
-            ))}
-          </TextField>
+            icon={<Layers size={15} />}
+            value={zone}
+            onChange={onZone}
+            className="min-w-[220px]"
+            options={[
+              { value: ALL_ZONES_KEY, label: zoneOptionLabel(t, ALL_ZONES_KEY) },
+              ...zones.map((k) => ({ value: k, label: zoneOptionLabel(t, k) })),
+            ]}
+          />
         </div>
 
         <div className="min-w-0 flex-1">

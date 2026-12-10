@@ -107,7 +107,10 @@ export function useBoardState(boot: BoardBootstrap) {
   useEffect(() => {
     if (!periodOptions) return;
     setState((s) =>
-      s.period !== 'ALL' && s.period !== 'THIS' && !periodOptions.some((o) => o.value === s.period)
+      s.period !== 'ALL' &&
+      s.period !== 'THIS' &&
+      !/^\d{4}-\d{2}(-\d{2})?$/.test(s.period) &&
+      !periodOptions.some((o) => o.value === s.period)
         ? { ...s, period: 'ALL' }
         : s,
     );

@@ -115,16 +115,17 @@ function StateBlock({ children, role }: { children: ReactNode; role?: 'status' |
 // At most PAGE_SIZE rows are shown at a time; the user changes page.
 export const PAGE_SIZE = 500;
 const VIRTUAL_MIN = 120;
-const ROW_H = 36;
+const ROW_H = 40;
 const OVERSCAN = 12;
 const STEP = 8; // the window moves in steps, so scrolling re-renders every STEP rows
 
 const STATUS_BADGE: Record<string, string> = { G: 'badge-success', D: 'badge-error', GD: 'badge-warning' };
-const ShelfBadge = ({ v }: { v: string }) => <span className="badge badge-info badge-outline badge-sm font-mono font-semibold">{v}</span>;
+// Solid badges (no pale-on-white outline) at md size so Shelf / Zone / Status stay legible for older eyes
+const ShelfBadge = ({ v }: { v: string }) => <span className="badge badge-info badge-md font-mono font-bold">{v}</span>;
 const StatusBadge = ({ v }: { v: string }) =>
-  STATUS_BADGE[v] ? <span className={`badge badge-sm font-semibold ${STATUS_BADGE[v]}`}>{v === 'GD' ? 'G+D' : v}</span> : <span>-</span>;
+  STATUS_BADGE[v] ? <span className={`badge badge-md font-bold ${STATUS_BADGE[v]}`}>{v === 'GD' ? 'G+D' : v}</span> : <span>-</span>;
 
-const TH = 'bg-base-200 text-[11px] font-semibold text-base-content';
+const TH = 'bg-base-200 text-xs font-bold text-base-content';
 const ACTIVE = 'bg-warning/20';
 
 const Spacer = ({ h, cols }: { h: number; cols: number }) => (
@@ -359,7 +360,7 @@ function DefectMatrix(p: Props) {
         </div>
 
         <div ref={tableRef} className="max-h-[calc(100vh-16rem)] min-h-[16rem] overflow-auto border-t border-base-300" onScroll={virtual ? updateRange : undefined} onPointerLeave={() => highlight(null)}>
-          <table className="table table-xs table-pin-rows table-pin-cols">
+          <table className="table table-sm table-zebra table-pin-rows table-pin-cols">
             <caption className="sr-only">Defect Matrix All Sheets</caption>
             <thead>
               <tr>
@@ -436,7 +437,7 @@ function DefectMatrix(p: Props) {
                     </td>
                     {allZones ? (
                       <td title={zm.label}>
-                        <span className="badge badge-success badge-outline badge-sm">{zm.short || r.zone}</span>
+                        <span className="badge badge-success badge-md font-bold">{zm.short || r.zone}</span>
                       </td>
                     ) : null}
                     <td title={r.product}>
@@ -454,13 +455,13 @@ function DefectMatrix(p: Props) {
                           title={`${code} · ${label} (${r.shelf} · ${r.code}) — คลิกเพื่อลบ / click to remove`}
                         >
                           <TickButton on label={`ลบ Defect ${code} ${label} / Remove`} disabled={false} onToggle={() => tick(r, code, false)}>
-                            <CircleCheck size={15} className="inline" aria-hidden="true" />
+                            <CircleCheck size={17} className="inline" aria-hidden="true" />
                           </TickButton>
                         </td>
                       ) : (
                         <td
                           key={code}
-                          className={`text-center text-base-content/30`}
+                          className={`text-center text-base-content/45`}
                           data-defect-code={code}
                           title={`${code} · ${label} — คลิกเพื่อเพิ่ม / click to add`}
                         >
@@ -474,14 +475,14 @@ function DefectMatrix(p: Props) {
                       <td className={`is-hit text-center text-error`} data-defect-code="OTHER" title={otherTip}>
                         <TickButton on label={`แก้ไข Other / Edit: ${otherTip}`} disabled={false} onToggle={() => setRemark(r)}>
                           {otherText !== '' ? (
-                            <MessageSquareText size={15} className="inline" aria-hidden="true" />
+                            <MessageSquareText size={17} className="inline" aria-hidden="true" />
                           ) : (
-                            <CircleCheck size={15} className="inline" aria-hidden="true" />
+                            <CircleCheck size={17} className="inline" aria-hidden="true" />
                           )}
                         </TickButton>
                       </td>
                     ) : (
-                      <td className={`text-center text-base-content/30`} data-defect-code="OTHER" title="Other — คลิกเพื่อเพิ่มรายละเอียด / click to add a remark">
+                      <td className={`text-center text-base-content/45`} data-defect-code="OTHER" title="Other — คลิกเพื่อเพิ่มรายละเอียด / click to add a remark">
                         <TickButton on={false} label="เพิ่ม Other / Add" disabled={false} onToggle={() => setRemark(r)}>
                           <span aria-hidden="true">-</span>
                         </TickButton>
@@ -497,7 +498,7 @@ function DefectMatrix(p: Props) {
                 <th className={`${TH} font-mono`} title="Total (รวมจำนวนบอร์ด)">
                   Total
                 </th>
-                <td className={`${TH} font-mono text-info`}>{rows.length}</td>
+                <td className={`${TH} font-mono text-base-content`}>{rows.length}</td>
                 {allZones ? <td className={`${TH} text-center font-mono text-base-content/50`}>-</td> : null}
                 <td className={`${TH} text-right`} title="รวมจำนวนบอร์ดต่อรหัส Defect">
                   รวม Defect:

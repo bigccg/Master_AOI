@@ -11,6 +11,7 @@ import IconButton from '@mui/material/IconButton';
 import InputAdornment from '@mui/material/InputAdornment';
 import TextField from '@mui/material/TextField';
 import { Bookmark, Check, FilterX, History, Search, UserPlus, X } from 'lucide-react';
+import AppSelect, { type SelectOption } from '@/components/AppSelect';
 import {
   activeChips,
   activeSavedView,
@@ -37,7 +38,6 @@ type Props = {
   onClear: () => void;
 };
 
-const SELECT_SLOTS = { select: { native: true } } as const;
 const VIEW_ICON: Partial<Record<SavedView, ReactNode>> = {
   overdue: <History size={12} className="text-error" aria-hidden="true" />,
   unassigned: <UserPlus size={12} aria-hidden="true" />,
@@ -69,18 +69,16 @@ export default function CommandBar(p: Props) {
     inputRef.current?.focus();
   };
 
-  const select = (key: ProgFilterKey, label: string, id: string, children: ReactNode) => (
-    <TextField
-      select
-      size="small"
+  const select = (key: ProgFilterKey, label: string, id: string, options: SelectOption[]) => (
+    <AppSelect
       id={id}
+      ariaLabel={label}
       value={p.query[key]}
-      onChange={(e) => p.onFilter(key, e.target.value)}
-      sx={{ minWidth: 150, flex: '1 1 150px' }}
-      slotProps={{ ...SELECT_SLOTS, htmlInput: { 'aria-label': label } }}
-    >
-      {children}
-    </TextField>
+      active={p.query[key] !== 'ALL'}
+      onChange={(v) => p.onFilter(key, v)}
+      className="min-w-[155px] flex-1 basis-[155px]"
+      options={options}
+    />
   );
 
   // the owner filter keeps a value the list no longer has (populateProgOwners falls back to ALL)
@@ -152,80 +150,43 @@ export default function CommandBar(p: Props) {
               },
             }}
           />
-          {select(
-            'machine',
-            'กรองตามเครื่อง',
-            'prog-filter-machine',
-            <>
-              <option value="ALL">เครื่อง: ทั้งหมด</option>
-              {p.machines.map((m) => (
-                <option key={m} value={m}>
-                  {m}
-                </option>
-              ))}
-            </>,
-          )}
-          <TextField
-            select
-            size="small"
+          {select('machine', 'กรองตามเครื่อง', 'prog-filter-machine', [
+            { value: 'ALL', label: 'เครื่อง: ทั้งหมด' },
+            ...p.machines.map((m) => ({ value: m, label: m })),
+          ])}
+          <AppSelect
             id="prog-filter-owner"
+            ariaLabel="กรองตามผู้ทำ"
             value={ownerValue}
-            onChange={(e) => p.onFilter('owner', e.target.value)}
-            sx={{ minWidth: 150, flex: '1 1 150px' }}
-            slotProps={{ ...SELECT_SLOTS, htmlInput: { 'aria-label': 'กรองตามผู้ทำ' } }}
-          >
-            <option value="ALL">ผู้ทำ: ทั้งหมด</option>
-            <option value="unassigned">-- ยังไม่มอบหมาย --</option>
-            {p.owners.map((o) => (
-              <option key={o} value={o}>
-                {o}
-              </option>
-            ))}
-          </TextField>
-          {select(
-            'status',
-            'กรองตามสถานะ',
-            'prog-filter-status',
-            <>
-              <option value="ALL">สถานะ: ทั้งหมด</option>
-              {STATUS_OPTIONS.map((o) => (
-                <option key={o.value} value={o.value}>
-                  {o.label}
-                </option>
-              ))}
-            </>,
-          )}
-          {select(
-            'stage',
-            'กรองตามขั้นที่ค้าง',
-            'prog-filter-stage',
-            <>
-              <option value="ALL">ขั้นที่ค้าง: ทั้งหมด</option>
-              {STAGE_OPTIONS.map((o) => (
-                <option key={o.value} value={o.value}>
-                  {o.label}
-                </option>
-              ))}
-            </>,
-          )}
+            active={ownerValue !== 'ALL'}
+            onChange={(v) => p.onFilter('owner', v)}
+            className="min-w-[155px] flex-1 basis-[155px]"
+            options={[
+              { value: 'ALL', label: 'ผู้ทำ: ทั้งหมด' },
+              { value: 'unassigned', label: '-- ยังไม่มอบหมาย --' },
+              ...p.owners.map((o) => ({ value: o, label: o })),
+            ]}
+          />
+          {select('status', 'กรองตามสถานะ', 'prog-filter-status', [
+            { value: 'ALL', label: 'สถานะ: ทั้งหมด' },
+            ...STATUS_OPTIONS.map((o) => ({ value: o.value, label: o.label })),
+          ])}
+          {select('stage', 'กรองตามขั้นที่ค้าง', 'prog-filter-stage', [
+            { value: 'ALL', label: 'ขั้นที่ค้าง: ทั้งหมด' },
+            ...STAGE_OPTIONS.map((o) => ({ value: o.value, label: o.label })),
+          ])}
         </div>
 
         <div className="flex flex-wrap items-center gap-2 xl:flex-nowrap">
-          <TextField
-            select
-            size="small"
+          <AppSelect
             id="prog-page-size"
+            ariaLabel="จำนวนแถวต่อหน้า"
             value={sizeValue}
-            onChange={(e) => p.onPageSize(e.target.value === 'ALL' ? 'all' : parseInt(e.target.value, 10))}
-            sx={{ minWidth: 110 }}
-            slotProps={{ ...SELECT_SLOTS, htmlInput: { 'aria-label': 'จำนวนแถวต่อหน้า', className: 'font-mono' } }}
-          >
-            {sizes.map((o) => (
-              <option key={o.value} value={o.value}>
-                {o.label}
-              </option>
-            ))}
-          </TextField>
+            mono
+            onChange={(v) => p.onPageSize(v === 'ALL' ? 'all' : parseInt(v, 10))}
+            className="min-w-[120px]"
+            options={sizes.map((o) => ({ value: o.value, label: o.label }))}
+          />
           <Button
             variant="outlined"
             color="error"

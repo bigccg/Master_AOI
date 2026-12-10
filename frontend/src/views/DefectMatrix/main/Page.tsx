@@ -7,8 +7,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate, Link } from 'react-router-dom';
 import Button from '@mui/material/Button';
-import TextField from '@mui/material/TextField';
-import { ArrowLeft, RefreshCw } from 'lucide-react';
+import { ArrowLeft, Filter, Layers, RefreshCw } from 'lucide-react';
+import AppSelect from '@/components/AppSelect';
 import { getBoardsMatrix } from '@/aoi/api/endpoints';
 import { useBoardBootstrap } from '@/aoi/BootstrapContext';
 import { useDataLine } from '@/aoi/dataLine';
@@ -91,51 +91,40 @@ const DefectMatrixPage = () => {
   return (
     <div className="flex flex-col gap-4 text-base-content">
       <div className="card card-border border-base-300 bg-base-100 shadow-sm">
-        <div className="flex flex-wrap items-center gap-3 p-3">
-          <TextField
+        <div className="flex flex-wrap items-end gap-3 p-3">
+          <AppSelect
             id="zone-select"
-            select
-            size="small"
             label="โซน / Zone:"
+            icon={<Layers size={15} />}
             value={zone}
-            onChange={(e) => setParam('zone', e.target.value)}
-            sx={{ minWidth: 220 }}
-            slotProps={{ select: { native: true }, inputLabel: { shrink: true } }}
-          >
-            <option value={ALL_ZONES_KEY}>{zoneOptionLabel(t, ALL_ZONES_KEY)}</option>
-            {zones.map((k) => (
-              <option key={k} value={k}>
-                {zoneOptionLabel(t, k)}
-              </option>
-            ))}
-          </TextField>
-          <TextField
+            onChange={(v) => setParam('zone', v)}
+            className="min-w-[240px]"
+            options={[
+              { value: ALL_ZONES_KEY, label: zoneOptionLabel(t, ALL_ZONES_KEY) },
+              ...zones.map((k) => ({ value: k, label: zoneOptionLabel(t, k) })),
+            ]}
+          />
+          <AppSelect
             id="status-select"
-            select
-            size="small"
             label="สถานะ / Status:"
+            icon={<Filter size={15} />}
+            active={status !== 'ALL'}
             value={status}
-            onChange={(e) => setParam('status', e.target.value)}
-            sx={{ minWidth: 200 }}
-            slotProps={{ select: { native: true }, inputLabel: { shrink: true } }}
-          >
-            {STATUS_OPTIONS.map(([v, l]) => (
-              <option key={v} value={v}>
-                {l}
-              </option>
-            ))}
-          </TextField>
+            onChange={(v) => setParam('status', v)}
+            className="min-w-[220px]"
+            options={STATUS_OPTIONS.map(([v, l]) => ({ value: v, label: l }))}
+          />
           <Button
             size="small"
             variant="outlined"
             color="inherit"
             onClick={() => setReload((n) => n + 1)}
             startIcon={<RefreshCw size={14} aria-hidden="true" />}
-            sx={{ textTransform: 'none', borderColor: 'divider' }}
+            sx={{ height: 40, borderRadius: '0.75rem', px: 2, textTransform: 'none', borderColor: 'divider' }}
           >
             Refresh
           </Button>
-          <Link to={backPath} className="btn btn-sm btn-ghost ml-auto gap-1">
+          <Link to={backPath} className="btn btn-sm btn-ghost ml-auto h-10 gap-1 rounded-xl">
             <ArrowLeft size={14} aria-hidden="true" />
             {line === 'spi' ? 'Master SPI' : line === 'dummy' ? 'Master Dummy' : 'Master Board'}
           </Link>

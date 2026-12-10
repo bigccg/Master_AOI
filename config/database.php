@@ -769,7 +769,21 @@ function periodRange(string $p): ?array
     if ($p === 'THIS') {
         $p = date('Y-m');
     }
-    if ($p === 'ALL' || !preg_match('/^(\d{4})-(0[1-9]|1[0-2])$/', $p, $m)) {
+    if ($p === 'ALL') {
+        return null;
+    }
+    if (preg_match('/^(\d{4})-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/', $p, $m)) {
+        $y  = (int)$m[1];
+        $mo = (int)$m[2];
+        $d  = (int)$m[3];
+        if (!checkdate($mo, $d, $y)) {
+            return null;
+        }
+        $from = sprintf('%04d-%02d-%02d 00:00:00', $y, $mo, $d);
+        $next = date('Y-m-d', mktime(0, 0, 0, $mo, $d + 1, $y));
+        return [$from, $next . ' 00:00:00'];
+    }
+    if (!preg_match('/^(\d{4})-(0[1-9]|1[0-2])$/', $p, $m)) {
         return null;
     }
     $y  = (int)$m[1];

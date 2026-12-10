@@ -1,0 +1,514 @@
+/* Thai DatePicker styles - Theme Adaptive for DaisyUI / Tailwind */
+:root, [data-theme] {
+  --tropical-deep: var(--color-primary, #3b82f6);
+  --tropical-deep-hover: color-mix(in oklab, var(--tropical-deep) 82%, black);
+  --tropical-soft: color-mix(in oklab, var(--tropical-deep) 12%, var(--surface));
+  --on-accent: var(--color-primary-content, #ffffff);
+  --ink: var(--color-base-content, #1f2937);
+  --ink-soft: color-mix(in oklab, var(--ink) 65%, var(--surface));
+  --ink-faint: color-mix(in oklab, var(--ink) 45%, var(--surface));
+  --line: var(--color-base-300, #e5e7eb);
+  --line-soft: color-mix(in oklab, var(--ink) 9%, var(--surface));
+  --red: var(--color-error, #ef4444);
+  --green: var(--color-success, #22c55e);
+  --on-green: var(--color-success-content, #ffffff);
+  --surface: var(--color-base-100, #ffffff);
+  --surface-tint: var(--color-base-200, #f3f4f6);
+}
+
+.dp-wrap {
+  position: relative;
+  width: 100%;
+}
+
+.dp-trigger {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  height: var(--size, 2.5rem);
+  min-height: 2.5rem;
+  padding: 0 1rem;
+  background: var(--surface);
+  border: var(--border, 1px) solid var(--line);
+  border-radius: var(--radius-field, 1rem);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
+  cursor: pointer;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+  outline: none;
+  user-select: none;
+}
+
+.dp-wrap.dp-sm .dp-trigger {
+  height: 2rem;
+  min-height: 2rem;
+  padding: 0 0.625rem;
+  gap: 6px;
+  border-radius: calc(var(--radius-field, 1rem) * 0.75);
+}
+
+.dp-wrap.dp-sm .dp-trigger .dp-icon {
+  width: 13px;
+  height: 13px;
+}
+
+.dp-wrap.dp-sm .dp-trigger .dp-chevron {
+  width: 12px;
+  height: 12px;
+}
+
+.dp-wrap.dp-lg .dp-trigger {
+  height: 3rem;
+  min-height: 3rem;
+  padding: 0 1.25rem;
+}
+
+.dp-trigger:hover {
+  border-color: var(--ink-soft);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
+}
+
+.dp-trigger:focus,
+.dp-trigger.open {
+  border-color: var(--tropical-deep);
+  box-shadow: 0 0 0 2px color-mix(in oklab, var(--tropical-deep) 25%, transparent);
+}
+
+.dp-wrap.dp-disabled .dp-trigger {
+  cursor: not-allowed !important;
+  pointer-events: none;
+  background: var(--line-soft) !important;
+  border-color: var(--line) !important;
+}
+
+.dp-wrap.dp-disabled .dp-trigger .dp-text,
+.dp-wrap.dp-disabled .dp-trigger .dp-icon,
+.dp-wrap.dp-disabled .dp-trigger .dp-chevron {
+  color: var(--ink-faint) !important;
+}
+
+.dp-trigger .dp-icon {
+  flex-shrink: 0;
+  color: var(--ink-soft);
+  width: 16px;
+  height: 16px;
+}
+
+.dp-trigger .dp-text {
+  flex: 1;
+  font-family: inherit;
+  font-size: 0.875rem;
+  color: var(--ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: left;
+}
+
+.dp-wrap.dp-sm .dp-trigger .dp-text {
+  font-size: 0.75rem;
+}
+
+.dp-wrap.dp-lg .dp-trigger .dp-text {
+  font-size: 1rem;
+}
+
+.dp-trigger .dp-text.is-placeholder {
+  color: var(--ink-faint);
+  font-weight: 400;
+}
+
+.dp-trigger .dp-chevron {
+  flex-shrink: 0;
+  color: var(--ink-soft);
+  width: 15px;
+  height: 15px;
+  transition: transform 0.2s ease;
+}
+
+.dp-trigger.open .dp-chevron {
+  transform: rotate(180deg);
+}
+
+.dp-panel {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 0;
+  z-index: 100;
+  width: 320px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.18), 0 4px 12px rgba(0, 0, 0, 0.08);
+  opacity: 0;
+  transform: translateY(-8px) scale(0.97);
+  pointer-events: none;
+  display: none;
+  transition: opacity 0.2s ease, transform 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.dp-panel.open {
+  display: block;
+  opacity: 1;
+  transform: translateY(0) scale(1);
+  pointer-events: auto;
+}
+
+.dp-panel.align-right {
+  left: auto;
+  right: 0;
+}
+
+.dp-tabs {
+  display: flex;
+  gap: 6px;
+  padding: 12px 14px 0;
+}
+
+.dp-tab {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 8px 12px;
+  border: none;
+  border-radius: 10px;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.18s ease;
+  background: var(--surface-tint);
+  color: var(--ink);
+  border: 1px solid transparent;
+}
+
+.dp-tab:hover {
+  background: var(--line-soft);
+  color: var(--ink);
+}
+
+.dp-tab.active {
+  background: var(--tropical-deep);
+  color: var(--on-accent);
+  border-color: transparent;
+  box-shadow: 0 3px 12px color-mix(in oklab, var(--tropical-deep) 30%, transparent);
+}
+
+.dp-tab svg {
+  width: 13px;
+  height: 13px;
+}
+
+.dp-body-cal {
+  padding: 10px 14px 14px;
+}
+
+.dp-cal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 4px;
+}
+
+.dp-cal-title {
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--tropical-deep);
+}
+
+.dp-cal-btn {
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  border: none;
+  background: transparent;
+  color: var(--ink);
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: all 0.15s ease;
+}
+
+.dp-cal-btn:hover {
+  background: color-mix(in oklab, var(--tropical-deep) 12%, transparent);
+  color: var(--tropical-deep);
+  transform: scale(1.05);
+}
+
+.dp-cal-btn:active {
+  transform: scale(0.95);
+}
+
+.dp-cal-btn svg {
+  width: 15px;
+  height: 15px;
+}
+
+.dp-cal-days {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 2px;
+  margin-bottom: 6px;
+}
+
+.dp-cal-days span {
+  text-align: center;
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--ink-faint);
+  padding: 4px 0;
+}
+
+.dp-cal-grid {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 3px;
+}
+
+.dp-cal-day {
+  width: 100%;
+  aspect-ratio: 1;
+  max-width: 36px;
+  margin: 0 auto;
+  border-radius: 8px;
+  border: 1.5px solid transparent;
+  background: transparent;
+  font-family: inherit;
+  font-size: 12px;
+  color: var(--ink);
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: all 0.12s ease;
+}
+
+.dp-cal-day:hover:not(.other-month):not(.sel) {
+  background: color-mix(in oklab, var(--tropical-deep) 12%, transparent);
+  transform: scale(1.05);
+}
+
+.dp-cal-day.today:not(.sel) {
+  border-color: var(--green);
+  color: var(--green);
+  font-weight: 700;
+  background: color-mix(in oklab, var(--green) 10%, transparent);
+}
+
+.dp-cal-day.sel {
+  background: var(--tropical-deep);
+  color: var(--on-accent);
+  font-weight: 600;
+  border-color: transparent;
+  box-shadow: 0 3px 10px color-mix(in oklab, var(--tropical-deep) 35%, transparent);
+}
+
+.dp-cal-day.other-month {
+  color: var(--ink-faint);
+  opacity: 0.3;
+  pointer-events: none;
+}
+
+.dp-body-dd {
+  padding: 12px 14px 8px;
+}
+
+.dp-dd-row {
+  display: flex;
+  gap: 8px;
+}
+
+.dp-dd-col {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  position: relative;
+}
+
+.dp-dd-col:last-child {
+  flex: 1.2;
+}
+
+.dp-dd-col label {
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--ink-faint);
+}
+
+.dp-sel {
+  position: relative;
+}
+
+.dp-sel-trigger {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 7px 10px;
+  background: var(--surface);
+  border: 1.5px solid var(--line);
+  border-radius: 8px;
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 400;
+  color: var(--ink);
+  cursor: pointer;
+  outline: none;
+  transition: border-color 0.18s ease, box-shadow 0.18s ease;
+  user-select: none;
+}
+
+.dp-sel-trigger:hover {
+  border-color: var(--tropical-deep);
+  box-shadow: 0 2px 8px color-mix(in oklab, var(--tropical-deep) 10%, transparent);
+}
+
+.dp-sel.open .dp-sel-trigger {
+  border-color: var(--tropical-deep);
+  box-shadow: 0 0 0 3px color-mix(in oklab, var(--tropical-deep) 12%, transparent);
+}
+
+.dp-sel-val {
+  flex: 1;
+  text-align: left;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--ink);
+}
+
+.dp-sel-arrow {
+  flex-shrink: 0;
+  width: 13px;
+  height: 13px;
+  color: var(--ink-faint);
+  transition: transform 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.dp-sel.open .dp-sel-arrow {
+  transform: rotate(180deg);
+  color: var(--tropical-deep);
+}
+
+.dp-sel-list {
+  position: absolute;
+  top: calc(100% + 5px);
+  left: 0;
+  right: 0;
+  z-index: 10;
+  max-height: 180px;
+  overflow-y: auto;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  box-shadow: 0 12px 36px rgba(0, 0, 0, 0.16), 0 2px 8px rgba(0, 0, 0, 0.08);
+  display: none;
+  padding: 4px;
+}
+
+.dp-sel.open .dp-sel-list {
+  display: block;
+}
+
+.dp-sel-list::-webkit-scrollbar {
+  width: 5px;
+}
+
+.dp-sel-list::-webkit-scrollbar-thumb {
+  background: var(--line);
+  border-radius: 4px;
+}
+
+.dp-sel-option {
+  padding: 7px 10px;
+  border-radius: 6px;
+  font-family: inherit;
+  font-size: 12px;
+  color: var(--ink);
+  cursor: pointer;
+  transition: background 0.1s ease;
+  white-space: nowrap;
+}
+
+.dp-sel-option:hover {
+  background: color-mix(in oklab, var(--tropical-deep) 10%, transparent);
+}
+
+.dp-sel-option.selected {
+  background: var(--tropical-deep);
+  color: var(--on-accent);
+  font-weight: 500;
+}
+
+.dp-dd-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.dp-dd-actions > button {
+  flex: 1;
+}
+
+.dp-dd-now {
+  padding: 8px;
+  border-radius: 8px;
+  border: 1.5px solid var(--line);
+  background: var(--surface);
+  color: var(--ink);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.18s ease;
+}
+
+.dp-dd-now:hover {
+  border-color: var(--ink-faint);
+  background: var(--surface-tint);
+}
+
+.dp-dd-confirm {
+  padding: 8px;
+  border-radius: 8px;
+  border: none;
+  background: var(--green);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--on-green);
+  cursor: pointer;
+  transition: all 0.18s ease;
+  box-shadow: 0 3px 10px color-mix(in oklab, var(--green) 30%, transparent);
+}
+
+.dp-dd-confirm:hover {
+  box-shadow: 0 5px 16px color-mix(in oklab, var(--green) 40%, transparent);
+}
+
+.dp-foot {
+  display: flex;
+  justify-content: flex-end;
+  padding: 4px 14px 12px;
+}
+
+.dp-clear {
+  border: none;
+  background: transparent;
+  font-family: inherit;
+  font-size: 11.5px;
+  color: var(--red);
+  cursor: pointer;
+  transition: opacity 0.15s ease;
+}
+
+.dp-clear:hover {
+  opacity: 0.8;
+  text-decoration: underline;
+}

@@ -43,7 +43,7 @@ $statusF    = qs('status', 'ALL');
 $otherF     = qs('other', 'ALL');
 $shelfF     = qs('shelf', 'ALL');
 $periodF    = qs('period', 'ALL');
-if ($periodF !== 'ALL' && $periodF !== 'THIS' && !preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', $periodF)) {
+if ($periodF !== 'ALL' && $periodF !== 'THIS' && periodRange($periodF) === null) {
     $periodF = 'ALL';
 }
 $isMatrix   = (qs('matrix') === '1' || qs('mode') === 'matrix');
