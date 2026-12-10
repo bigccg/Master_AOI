@@ -6,11 +6,18 @@ import { normalizePath, type AppRoute } from "@/routes/config";
 import { appUrl } from "@/utility/appBase";
 import { DRAWER_EASE, DRAWER_MS, FADE_CLASS, fadeStyle } from "./drawerMotion";
 
+export type MenuBadge = {
+  count: number;
+  tone: "error" | "warning";
+  title?: string;
+};
+
 interface DrawerMenuGroupProps {
   isOpen: boolean;
   title: string;
   iconPaths: { img: string }[];
   links: AppRoute[];
+  badges?: Record<string, MenuBadge | undefined>;
   closeDrawer?: () => void;
   toggleDrawer?: () => void;
   defaultExpanded?: boolean; // sub-menu open at first (default true)
@@ -26,6 +33,7 @@ const DrawerMenuGroup = ({
   title,
   iconPaths,
   links,
+  badges,
   closeDrawer,
   toggleDrawer,
   defaultExpanded = true,
@@ -94,6 +102,8 @@ const DrawerMenuGroup = ({
           <li aria-hidden="true" className="h-0.5" />
           {links.map((link, index) => {
             const isActive = normalizePath(location.pathname) === link.path;
+            const badge = badges?.[link.path];
+            const badgeTone = badge?.tone === "error" ? "badge-error" : "badge-warning";
             const className = `flex items-center gap-3 px-2 py-1.5 rounded-lg transition-colors duration-200 motion-reduce:transition-none ${
               isActive ? "bg-primary text-primary-content" : "hover:bg-base-300"
             }`;
@@ -108,6 +118,15 @@ const DrawerMenuGroup = ({
                 >
                   {link.label}
                 </span>
+                {badge && badge.count > 0 ? (
+                  <span
+                    style={fadeStyle(isOpen)}
+                    title={badge.title}
+                    className={`ml-auto badge badge-xs font-mono font-bold ${badgeTone} ${FADE_CLASS}`}
+                  >
+                    {badge.count > 99 ? "99+" : badge.count}
+                  </span>
+                ) : null}
               </>
             );
             return (

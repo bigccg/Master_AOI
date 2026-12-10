@@ -24,7 +24,7 @@ export type Topology = {
 };
 
 // ── api/bootstrap.php ───────────────────────────────────────────────────
-export type BootstrapPage = 'board' | 'programs';
+export type BootstrapPage = 'board' | 'programs' | 'pm';
 
 type BootstrapCommon = {
   csrfToken: string;
@@ -32,6 +32,7 @@ type BootstrapCommon = {
   defectLabels: Record<string, string>;
   otherNoClass: string[];
   perPage: number;
+  pmSummary?: PmKpi;
 };
 export type BoardBootstrap = BootstrapCommon & {
   zone: string;
@@ -50,7 +51,11 @@ export type ProgramsBootstrap = BootstrapCommon & {
   programOwners: string[];
   programOperators: OperatorOption[];
 };
-export type Bootstrap = BoardBootstrap | ProgramsBootstrap;
+export type PmBootstrap = BootstrapCommon & {
+  topology: Topology;
+  pmOperators: OperatorOption[];
+};
+export type Bootstrap = BoardBootstrap | ProgramsBootstrap | PmBootstrap;
 
 export type ApiEnvelope<T> = { success: true; data: T };
 
@@ -266,4 +271,133 @@ export type WriteResult = {
   errors?: string[];
   field_errors?: Record<string, string>;
   [key: string]: unknown;
+};
+
+// ── AOI Preventive Maintenance (api/pm*.php) ────────────────────────────
+export type PmStatus = 'overdue' | 'due_this_month' | 'due_soon' | 'normal';
+
+export type PmKpi = {
+  total: number;
+  overdue: number;
+  due_this_month: number;
+  due_soon: number;
+  normal: number;
+  action_needed: number;
+};
+
+export type PmDueMonthOption = {
+  value: string; // YYYY-MM
+  label: string; // MM/YY
+  count: number;
+};
+
+export type PmRow = {
+  board_id: number;
+  code: string;
+  product: string;
+  zone: string;
+  zone_label: string;
+  sheet: string;
+  shelf: string;
+  shelf_no: number;
+  side: string;
+  board_type: string;
+  status: string;
+  pcs_status: string;
+  created_at: string;
+  base_ym: string;
+  base_display: string;
+  last_pm_at: string | null;
+  last_pm_by: string | null;
+  last_pm_note: string | null;
+  pm_count: number;
+  next_due_ym: string;
+  next_due_display: string;
+  pm_status: PmStatus;
+  urgency_rank: number;
+  days_until_due: number;
+  days_overdue: number;
+  warn_start_date: string;
+  due_start_date: string;
+  export_enabled: boolean;
+};
+
+export type PmListResponse = {
+  success: boolean;
+  today: string;
+  zone: string;
+  kpi: PmKpi;
+  due_months: PmDueMonthOption[];
+  data: PmRow[];
+  total: number;
+  page: number;
+  pages: number;
+};
+
+export type PmLog = {
+  id: number;
+  board_id: number;
+  board_code: string;
+  product: string;
+  due_ym: string;
+  due_display: string;
+  next_due_ym: string;
+  next_due_display: string;
+  completed_by: string;
+  note: string | null;
+  completed_at: string;
+  is_latest: boolean;
+};
+
+export type PmHistoryResponse = {
+  success: boolean;
+  board: PmRow;
+  logs: PmLog[];
+  errors?: string[];
+};
+
+export type PmCompleteResponse = WriteResult & {
+  log?: PmLog;
+  row?: PmRow;
+  pm_summary?: PmKpi;
+};
+
+export type PmDeleteResponse = WriteResult & {
+  board_id?: number;
+  row?: PmRow;
+  pm_summary?: PmKpi;
+};
+
+export type PmExportDocument = {
+  generated_at: string;
+  board: {
+    board_id: number;
+    code: string;
+    product: string;
+    zone: string;
+    zone_label: string;
+    sheet: string;
+    shelf: string;
+    side: string;
+    board_type: string;
+    status: string;
+    pcs_status: string;
+    created_at: string;
+  };
+  pm: {
+    cycle_ym: string;
+    cycle_display: string;
+    pm_status: PmStatus;
+    days_until_due: number;
+    days_overdue: number;
+    last_pm_at: string | null;
+    last_pm_by: string | null;
+    pm_count: number;
+  };
+  signoff_fields: string[];
+};
+
+export type PmExportResponse = WriteResult & {
+  template_pending?: boolean;
+  document?: PmExportDocument;
 };

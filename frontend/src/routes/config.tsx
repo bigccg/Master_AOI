@@ -11,6 +11,7 @@ import { documentTitleOf, HOME_DOCUMENT_TITLE, HOME_TITLE, PAGE_META } from "./p
 import MasterBoardPIC from "@/assets/icon/menuDrawer/carbon/data-table.svg?url";
 import DefectMatrixPIC from "@/assets/icon/menuDrawer/carbon/heat-map.svg?url";
 import ProgramsPIC from "@/assets/icon/menuDrawer/carbon/code.svg?url";
+import PmPIC from "@/assets/icon/menuDrawer/carbon/calendar-tools.svg?url";
 import AdminPIC from "@/assets/icon/menuDrawer/carbon/user-admin.svg?url";
 
 // =========================================
@@ -21,6 +22,7 @@ const MasterSpiPage = React.lazy(() => import("@/views/MasterSpi/main/Page"));
 const MasterDummyPage = React.lazy(() => import("@/views/MasterDummy/main/Page"));
 const DefectMatrixPage = React.lazy(() => import("@/views/DefectMatrix/main/Page"));
 const ProgramsPage = React.lazy(() => import("@/views/Programs/main/Page"));
+const PmPage = React.lazy(() => import("@/views/Pm/main/Page"));
 const AdminPage = React.lazy(() => import("@/views/Admin/main/Page"));
 
 // =========================================
@@ -89,6 +91,12 @@ export const routes_aoi: AppRoute[] = [
     element: <ProgramsPage />,
     label: "AOI Programs",
     icon: ProgramsPIC,
+  },
+  {
+    ...page("pm"),
+    element: <PmPage />,
+    label: "AOI PM",
+    icon: PmPIC,
   },
 ];
 

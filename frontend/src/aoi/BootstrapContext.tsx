@@ -24,11 +24,12 @@ import { getBootstrap } from './api/endpoints';
 import { setCsrfToken } from './api/client';
 import type { DataLine } from './dataLine';
 import { MSG } from './messages';
-import type { BoardBootstrap, Bootstrap, BootstrapPage, ProgramsBootstrap } from './types';
+import type { BoardBootstrap, Bootstrap, BootstrapPage, PmBootstrap, ProgramsBootstrap } from './types';
 
 export type BootstrapValue =
   | { page: 'board'; data: BoardBootstrap; refresh: () => Promise<void> }
-  | { page: 'programs'; data: ProgramsBootstrap; refresh: () => Promise<void> };
+  | { page: 'programs'; data: ProgramsBootstrap; refresh: () => Promise<void> }
+  | { page: 'pm'; data: PmBootstrap; refresh: () => Promise<void> };
 
 export type BootstrapState = {
   status: 'loading' | 'error' | 'ready';
@@ -102,6 +103,10 @@ export function useBootstrapState(): BootstrapState {
   return s;
 }
 
+export function useOptionalBootstrapState(): BootstrapState | null {
+  return useContext(BootstrapCtx);
+}
+
 // Page content: spinner while loading, AOI's load error + retry on failure.
 export function BootstrapGate({ children }: { children: ReactNode }) {
   const { status, retry } = useBootstrapState();
@@ -141,5 +146,11 @@ export function useBoardBootstrap(): { data: BoardBootstrap; refresh: () => Prom
 export function useProgramsBootstrap(): { data: ProgramsBootstrap; refresh: () => Promise<void> } {
   const v = useBootstrap();
   if (v.page !== 'programs') throw new Error('useProgramsBootstrap() needs <BootstrapProvider page="programs">');
+  return v;
+}
+
+export function usePmBootstrap(): { data: PmBootstrap; refresh: () => Promise<void> } {
+  const v = useBootstrap();
+  if (v.page !== 'pm') throw new Error('usePmBootstrap() needs <BootstrapProvider page="pm">');
   return v;
 }

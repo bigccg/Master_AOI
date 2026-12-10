@@ -1,7 +1,8 @@
-import DrawerMenuGroup from "../Components/DrawerMenuGroup";
+import DrawerMenuGroup, { type MenuBadge } from "../Components/DrawerMenuGroup";
 import DrawerMenuItemExternal from "../Components/DrawerMenuItemExternal";
 
-import { routes_aoi, routes_spi, routes_dummy, routes_admin, routes_External } from "@/routes/config";
+import { pagePath, routes_aoi, routes_spi, routes_dummy, routes_admin, routes_External } from "@/routes/config";
+import { useOptionalBootstrapState } from "@/aoi/BootstrapContext";
 
 import aoi_group from "@/assets/icon/menuDrawer/carbon/image-search.svg?url";
 import spi_group from "@/assets/icon/menuDrawer/carbon/chip.svg?url";
@@ -14,6 +15,19 @@ interface DrawerMenuProps {
 }
 
 const DrawerMenu = ({ isOpen, toggleDrawer }: DrawerMenuProps) => {
+  const boot = useOptionalBootstrapState();
+  const pmSummary = boot?.value?.data.pmSummary;
+  const aoiBadges: Record<string, MenuBadge | undefined> | undefined =
+    pmSummary && pmSummary.action_needed > 0
+      ? {
+          [pagePath("pm")]: {
+            count: pmSummary.action_needed,
+            tone: pmSummary.overdue > 0 ? "error" : "warning",
+            title: `เลยกำหนด ${pmSummary.overdue} · ถึงรอบเดือนนี้ ${pmSummary.due_this_month} · ใกล้ถึงรอบ ${pmSummary.due_soon}`,
+          },
+        }
+      : undefined;
+
   return (
     <nav className="flex-1 flex flex-col gap-2 p-2 overflow-y-auto">
       <DrawerMenuGroup
@@ -22,6 +36,7 @@ const DrawerMenu = ({ isOpen, toggleDrawer }: DrawerMenuProps) => {
         title="AOI Operations"
         iconPaths={[{ img: aoi_group }]} // รูปหัวข้อหลัก
         links={routes_aoi}
+        badges={aoiBadges}
       />
       <DrawerMenuGroup
         isOpen={isOpen}

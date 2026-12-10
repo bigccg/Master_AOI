@@ -10,6 +10,7 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/../config/database.php';
 require_once __DIR__ . '/../includes/admin-auth.php';
+require_once __DIR__ . '/../includes/pm-data.php';
 
 header('Content-Type: application/json; charset=utf-8');
 header('Cache-Control: no-store');
@@ -37,6 +38,20 @@ if ($view === 'programs') {
         'programSides'       => PROGRAM_SIDES,
         'programOwners'      => fetchProgramOwners($pdo),
         'programOperators'   => fetchProgramOperatorOptions($pdo),
+        'pmSummary'          => fetchPmSummaryCounts($pdo),
+    ];
+} elseif ($view === 'pm') {
+    require_once __DIR__ . '/../includes/programs-data.php';
+    $pdo  = db();
+    $data = [
+        'csrfToken'   => csrf(),
+        'isAdmin'     => isAdmin(),
+        'defectLabels'=> DEFECT_LABELS,
+        'otherNoClass'=> OTHER_NO_CLASS,
+        'perPage'     => PER_PAGE,
+        'topology'    => topologyForJs(),
+        'pmOperators' => fetchProgramOperatorOptions($pdo),
+        'pmSummary'   => fetchPmSummaryCounts($pdo),
     ];
 } elseif ($view === 'board') {
     require __DIR__ . '/../includes/request.php';   // $zone, $sheet, $pdo, $isAdmin exactly as AOI index.php resolves them
@@ -55,10 +70,11 @@ if ($view === 'programs') {
         'defectLabels' => DEFECT_LABELS,
         'otherNoClass' => OTHER_NO_CLASS,
         'perPage'      => PER_PAGE,
+        'pmSummary'    => fetchPmSummaryCounts($pdo),
     ];
 } else {
     http_response_code(400);
-    echo json_encode(['success' => false, 'error' => 'Unknown page (board or programs).'], JSON_UNESCAPED_UNICODE);
+    echo json_encode(['success' => false, 'error' => 'Unknown page (board, programs or pm).'], JSON_UNESCAPED_UNICODE);
     exit;
 }
 

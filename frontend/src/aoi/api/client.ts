@@ -44,7 +44,7 @@ export class AdminAuthError extends ApiError {
   }
 }
 
-const ADMIN_ENDPOINTS = ['api/topology.php', 'api/backup.php'];
+const ADMIN_ENDPOINTS = ['api/topology.php', 'api/backup.php', 'api/pm_delete.php'];
 const ADMIN_AUTH_STATUSES = [401, 403, 503];
 
 const endpointOf = (path: string): string => path.replace(/^\//, '').replace(/[?#].*$/, '');

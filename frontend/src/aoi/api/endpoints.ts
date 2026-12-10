@@ -19,6 +19,12 @@ import type {
   BoardsResponse,
   BootstrapPage,
   GetBoardResponse,
+  PmBootstrap,
+  PmCompleteResponse,
+  PmDeleteResponse,
+  PmExportResponse,
+  PmHistoryResponse,
+  PmListResponse,
   ProgramsBootstrap,
   ProgramsResponse,
   SheetDataResponse,
@@ -32,12 +38,13 @@ type Body = Record<string, unknown> | FormData;
 // is never forwarded — only these explicit values are sent.
 export function getBootstrap(page: 'board', zone?: string, sheet?: string, line?: DataLine): Promise<ApiEnvelope<BoardBootstrap>>;
 export function getBootstrap(page: 'programs'): Promise<ApiEnvelope<ProgramsBootstrap>>;
+export function getBootstrap(page: 'pm'): Promise<ApiEnvelope<PmBootstrap>>;
 export function getBootstrap(
   page: BootstrapPage,
   zone?: string,
   sheet?: string,
   line?: DataLine,
-): Promise<ApiEnvelope<BoardBootstrap | ProgramsBootstrap>>;
+): Promise<ApiEnvelope<BoardBootstrap | ProgramsBootstrap | PmBootstrap>>;
 export function getBootstrap(page: BootstrapPage, zone?: string, sheet?: string, line: DataLine = 'aoi') {
   const params: Params = { page };
   if (page === 'board') {
@@ -136,3 +143,25 @@ export const postBackup = (action: string, fields: Record<string, unknown> = {})
 
 // action=upload with the backup_file in a FormData
 export const uploadBackup = (form: FormData) => apiPost<WriteResult>('api/backup.php', form);
+
+// ── AOI Preventive Maintenance (PM) ─────────────────────────────────────
+export const getPmList = (params: Params, opts?: GetOptions) => apiGet<PmListResponse>('api/pm.php', params, opts);
+
+export const getPmHistory = (boardId: number, opts?: GetOptions) =>
+  apiGet<PmHistoryResponse>('api/pm_history.php', { board_id: boardId }, opts);
+
+export const postPmComplete = (body: { board_id: number; completed_by: string; note?: string; allow_early?: boolean }) =>
+  apiPost<PmCompleteResponse>('api/pm_complete.php', body);
+
+export const postPmDelete = (logId: number) => apiPost<PmDeleteResponse>('api/pm_delete.php', { log_id: logId });
+
+export const getPmExport = (boardId: number) =>
+  apiGet<PmExportResponse>('api/pm_export.php', { board_id: boardId, format: 'json' });
+
+export const pmBoardExportUrl = (boardId: number): string =>
+  apiUrl('api/pm_export.php', { board_id: boardId, format: 'xlsx' });
+
+export const pmBulkExportUrl = (
+  scope: 'all' | 'action_needed' | 'filtered',
+  params: Params = {},
+): string => apiUrl('api/pm_export.php', { mode: 'bulk', scope, ...params });

@@ -52,13 +52,14 @@ test.each([
   ["/index.html", "Master Board", "AOI Inspection & Shelf Management System | ระบบบันทึกและจัดการสต็อกบอร์ด AOI"],
   ["/spi.html", "Master SPI", "SPI Inspection & Shelf Management System | ระบบบันทึกและจัดการสต็อกบอร์ด SPI"],
   ["/programs.html", "AOI Program Tracker", "โปรแกรม AOI | AOI Program Tracker - Precision SMT Hub"],
+  ["/pm.html", "AOI PM", "AOI PM | แจ้งเตือนรอบ PM บอร์ด AOI - Master AOI"],
   ["/admin.html", "Administrator", "เข้าสู่ระบบผู้ดูแล / Administrator Sign-in | AOI"],
 ])("%s: app bar %s, tab %s", (path, title, documentTitle) => {
   expect(findRouteTitle(path)).toBe(title);
   expect(findRouteDocumentTitle(path)).toBe(documentTitle);
 });
-test("built pages are exactly the Defect Matrix (AOI only), spi, dummy, programs and admin (index is index.astro)", () =>
-  expect(PAGE_META.map((p) => p.file).sort()).toEqual(["admin", "defect_matrix", "dummy", "programs", "spi"]));
+test("built pages are exactly the Defect Matrix (AOI only), pm, spi, dummy, programs and admin (index is index.astro)", () =>
+  expect(PAGE_META.map((p) => p.file).sort()).toEqual(["admin", "defect_matrix", "dummy", "pm", "programs", "spi"]));
 test("document title of a built page: documentTitle, else its title", () => {
   expect(documentTitleOf({ file: "x", title: "X" })).toBe("X");
   expect(documentTitleOf({ file: "x", title: "X", documentTitle: "X — Long" })).toBe("X — Long");
@@ -66,7 +67,7 @@ test("document title of a built page: documentTitle, else its title", () => {
 });
 test("menu: AOI, SPI and Dummy groups in order, no external links", () => {
   expect(allRoutes.map((r) => r.label)).toEqual([
-    "Master Board", "Defect Matrix", "AOI Programs",
+    "Master Board", "Defect Matrix", "AOI Programs", "AOI PM",
     "Master SPI",
     "Master Dummy",
     "Administrator",

@@ -20,8 +20,11 @@ import AdminLoginModal from './AdminLoginModal';
 import BackupManager from '@/views/MasterBoard/components/BackupManager';
 import type { BootstrapPage } from './types';
 
-export const pageOfPath = (pathname: string): BootstrapPage =>
-  /\/programs(\.html)?$/.test(pathname) ? 'programs' : 'board';
+export const pageOfPath = (pathname: string): BootstrapPage => {
+  if (/\/programs(\.html)?$/.test(pathname)) return 'programs';
+  if (/\/pm(\.html)?$/.test(pathname)) return 'pm';
+  return 'board';
+};
 
 function AoiProviders({ children }: { children: ReactNode }) {
   const { pathname, search } = useLocation();

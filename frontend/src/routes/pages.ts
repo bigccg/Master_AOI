@@ -38,5 +38,10 @@ export const PAGE_META: readonly PageMeta[] = [
     title: "AOI Program Tracker",
     documentTitle: "โปรแกรม AOI | AOI Program Tracker - Precision SMT Hub",
   },
+  {
+    file: "pm",
+    title: "AOI PM",
+    documentTitle: "AOI PM | แจ้งเตือนรอบ PM บอร์ด AOI - Master AOI",
+  },
   { file: "admin", title: "Administrator", documentTitle: "เข้าสู่ระบบผู้ดูแล / Administrator Sign-in | AOI" },
 ];

@@ -2086,6 +2086,23 @@ function migrateSchema(PDO $pdo): void
                 SELECT DISTINCT owner, datetime("now") FROM aoi_programs WHERE owner IS NOT NULL AND owner != ""
             ');
         }
+        $pdo->exec('
+            CREATE TABLE IF NOT EXISTS aoi_pm_logs (
+                id           INTEGER PRIMARY KEY AUTOINCREMENT,
+                board_id     INTEGER     NOT NULL,
+                board_code   VARCHAR(40) NOT NULL,
+                product      VARCHAR(40) NOT NULL,
+                due_ym       CHAR(7)     NOT NULL,
+                next_due_ym  CHAR(7)     NOT NULL,
+                completed_by VARCHAR(50) NOT NULL,
+                note         TEXT        NULL,
+                ip_address   VARCHAR(45) NOT NULL DEFAULT "",
+                completed_at DATETIME    NOT NULL
+            )
+        ');
+        $pdo->exec('CREATE INDEX IF NOT EXISTS idx_pm_board_id ON aoi_pm_logs (board_id, id)');
+        $pdo->exec('CREATE INDEX IF NOT EXISTS idx_pm_due_ym ON aoi_pm_logs (due_ym)');
+        $pdo->exec('CREATE INDEX IF NOT EXISTS idx_pm_completed_at ON aoi_pm_logs (completed_at)');
     } else {
         $pdo->exec('
             CREATE TABLE IF NOT EXISTS aoi_programs (
@@ -2149,6 +2166,23 @@ function migrateSchema(PDO $pdo): void
                 SELECT DISTINCT owner, NOW() FROM aoi_programs WHERE owner IS NOT NULL AND owner != ""
             ');
         }
+        $pdo->exec('
+            CREATE TABLE IF NOT EXISTS aoi_pm_logs (
+                id           INT AUTO_INCREMENT PRIMARY KEY,
+                board_id     INT         NOT NULL,
+                board_code   VARCHAR(40) NOT NULL,
+                product      VARCHAR(40) NOT NULL,
+                due_ym       CHAR(7)     NOT NULL,
+                next_due_ym  CHAR(7)     NOT NULL,
+                completed_by VARCHAR(50) NOT NULL,
+                note         TEXT        NULL,
+                ip_address   VARCHAR(45) NOT NULL DEFAULT "",
+                completed_at DATETIME    NOT NULL,
+                KEY idx_pm_board_id (board_id, id),
+                KEY idx_pm_due_ym (due_ym),
+                KEY idx_pm_completed_at (completed_at)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+        ');
     }
 }
 
